@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.6](https://github.com/sholdee/drydock/compare/v0.4.5...v0.4.6) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/go-git/go-git/v5 to v5.19.4 ([#569](https://github.com/sholdee/drydock/issues/569)) ([3d41e65](https://github.com/sholdee/drydock/commit/3d41e653a466ebd2aa81f4b1bbd19d74c91911f8))
+
+
+### Miscellaneous Chores
+
+* **deps:** update actions/create-github-app-token action to v3.4.0 ([#554](https://github.com/sholdee/drydock/issues/554)) ([c4be474](https://github.com/sholdee/drydock/commit/c4be474c91ef3ee3d1700654187b181b21d4bdff))
+* **deps:** update dependency hugo to v0.171.0 ([#567](https://github.com/sholdee/drydock/issues/567)) ([755dbb0](https://github.com/sholdee/drydock/commit/755dbb0e00bc68b38c1f7c969e8d50f8f995147a))
+* **deps:** update dependency lefthook to v2.2.3 ([#559](https://github.com/sholdee/drydock/issues/559)) ([3132e82](https://github.com/sholdee/drydock/commit/3132e8281ee8e36ec8bde623830984021b0005dc))
+* **deps:** update dependency lefthook to v2.2.4 ([#564](https://github.com/sholdee/drydock/issues/564)) ([afeb5ac](https://github.com/sholdee/drydock/commit/afeb5ac20ee0700e0a6e2bf6f9315133a275716d))
+* **deps:** update dependency zizmor to v1.33.0 ([#556](https://github.com/sholdee/drydock/issues/556)) ([f5c8489](https://github.com/sholdee/drydock/commit/f5c848950b7b85bdff4d982575b8181444243fcb))
+* **deps:** update dependency zizmor to v1.33.1 ([#558](https://github.com/sholdee/drydock/issues/558)) ([da9a8f4](https://github.com/sholdee/drydock/commit/da9a8f47a4a38aa1315d09c6cc474d625f6f7af9))
+* **deps:** update golang:1.27.4 docker digest to 5f1b98f ([#560](https://github.com/sholdee/drydock/issues/560)) ([8ab50cd](https://github.com/sholdee/drydock/commit/8ab50cd8b9197f60f4b25217242e21f3b26cae12))
+* **deps:** update golang:1.27.4 docker digest to 6c84d96 ([#568](https://github.com/sholdee/drydock/issues/568)) ([47442cb](https://github.com/sholdee/drydock/commit/47442cbd5f4cbf52a691f134595edcdabf5c999d))
+
 ## [0.4.5](https://github.com/sholdee/drydock/compare/v0.4.4...v0.4.5) (2026-11-25)
 
 
