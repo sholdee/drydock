@@ -949,6 +949,15 @@ type commentScenario struct {
 	markdownDiffStyle               string
 	omitDiffHTMLArtifactNameFromEnv bool
 	cachePath                       string
+	checkImages                     bool
+	// imageCheck is the fake check result for the added image when
+	// --check-images is passed: "" (found), "missing", or "denied".
+	imageCheck       string
+	diffRenderError  bool
+	imageRenderError bool
+	testFails        bool
+	failOnDiff       bool
+	failOnImageDiff  bool
 }
 
 func runCommentScenario(t *testing.T, scenario commentScenario) string {
@@ -978,6 +987,9 @@ func runCommentScenario(t *testing.T, scenario commentScenario) string {
 		"DRYDOCK_INPUT_RUN_TEST="+boolString(scenario.runTest),
 		"DRYDOCK_INPUT_UPLOAD_ARTIFACTS="+boolString(scenario.uploadArtifacts),
 		"DRYDOCK_INPUT_COMMENT_EMPTY="+boolString(scenario.commentEmpty),
+		"DRYDOCK_INPUT_CHECK_IMAGES="+boolString(scenario.checkImages),
+		"DRYDOCK_INPUT_FAIL_ON_DIFF="+boolString(scenario.failOnDiff),
+		"DRYDOCK_INPUT_FAIL_ON_IMAGE_DIFF="+boolString(scenario.failOnImageDiff),
 	)
 	if scenario.githubEnv {
 		env = setEnv(env, "GITHUB_SERVER_URL", "https://github.example.test")
@@ -997,6 +1009,9 @@ func runCommentScenario(t *testing.T, scenario commentScenario) string {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("run.sh failed: %v\n%s%s", err, out, runDebugOutput(t, workDir))
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "run-output.txt"), out, 0o600); err != nil {
+		t.Fatalf("write run output: %v", err)
 	}
 	return workDir
 }
@@ -1024,6 +1039,12 @@ func writeCommentScenarioDrydock(t *testing.T, path string, scenario commentScen
 	if scenario.imageJSONDisabled {
 		imageJSONSupport = "false"
 	}
+	diffRenderError := boolString(scenario.diffRenderError)
+	testExit := "0"
+	if scenario.testFails {
+		testExit = "1"
+	}
+	imageRenderError := boolString(scenario.imageRenderError)
 
 	writeExecutable(t, path, `#!/usr/bin/env bash
 set -euo pipefail
@@ -1031,10 +1052,14 @@ mkdir -p "${DRYDOCK_ACTION_WORK_DIR}"
 printf '%s\n' "$*" >> "${DRYDOCK_ACTION_WORK_DIR}/drydock-args.txt"
 
 if [[ "$*" == *"test apps"* ]]; then
-  exit 0
+  exit `+testExit+`
 fi
 
 if [[ "$*" == *"diff apps"* ]]; then
+  if [[ "`+diffRenderError+`" == "true" ]]; then
+    echo 'error render.failed: Application argocd/demo failed to render' >&2
+    exit 2
+  fi
   `+diffOutput+`
   raw_output_file=""
   html_output_file=""
@@ -1081,9 +1106,18 @@ if [[ "$*" == *"diff apps"* ]]; then
 fi
 
 if [[ "$*" == *"diff images"* ]]; then
+  if [[ "`+imageRenderError+`" == "true" ]]; then
+    echo 'error render.failed: Application argocd/demo failed to render' >&2
+    exit 2
+  fi
   output="diff"
+  check_images="false"
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
+      --check-images)
+        check_images="true"
+        shift
+        ;;
       -o | --output)
         output="$2"
         shift 2
@@ -1101,11 +1135,24 @@ if [[ "$*" == *"diff images"* ]]; then
   image_removed="`+imageRemoved+`"
   image_markdown_support="`+imageMarkdownSupport+`"
   image_json_support="`+imageJSONSupport+`"
+  image_check=""
+  if [[ "${check_images}" == "true" && -n "${image_added}" ]]; then
+    image_check="`+scenario.imageCheck+`"
+  fi
   case "${output}" in
     name)
       if [[ -n "${image_added}" ]]; then
         printf '%s\n' "${image_added}"
       fi
+      case "${image_check}" in
+        missing)
+          echo "error image.missing: image ${image_added} not found in its registry: HTTP 404" >&2
+          exit 2
+          ;;
+        denied)
+          echo "warning image.denied: image ${image_added} access denied by its registry: HTTP 401" >&2
+          ;;
+      esac
       if [[ -n "${image_added}" || -n "${image_removed}" ]]; then
         exit 1
       fi
@@ -1117,6 +1164,13 @@ if [[ "$*" == *"diff images"* ]]; then
         exit 2
       fi
       printf '## drydock image diff\n\n'
+      if [[ -n "${image_check}" ]]; then
+        printf '**Summary:** 1 added.\n\n| Change | Image | Status |\n| --- | --- | --- |\n| added | \x60%s\x60 | %s |\n' "${image_added}" "${image_check}"
+        if [[ "${image_check}" == "missing" ]]; then
+          exit 2
+        fi
+        exit 0
+      fi
       if [[ -n "${image_added}" || -n "${image_removed}" ]]; then
         printf '**Summary:**'
         if [[ -n "${image_added}" ]]; then

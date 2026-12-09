@@ -76,6 +76,15 @@ inputs:
     description: Run drydock diff images.
     required: false
     default: "true"
+  check-images:
+    description: >-
+      Check that each added image exists in its registry with drydock diff
+      images --check-images. A missing image or an invalid reference fails the
+      action after the comments post. Needs run-image-diff, network access,
+      and a drydock release with --check-images. Cannot be used with offline.
+      Pass --registry-config in extra-image-diff-args for private registries.
+    required: false
+    default: "false"
   skip-secrets:
     description: Omit Secret resources from output and diffs.
     required: false
@@ -277,6 +286,12 @@ outputs:
   render-status:
     description: "Render test status: passed, failed, or skipped."
     value: ${{ steps.run.outputs.render-status }}
+  image-check-status:
+    description: "Image check status: off, passed (no image failed; warnings can exist), failed, or not-run (drydock failed before the check)."
+    value: ${{ steps.run.outputs.image-check-status }}
+  failed:
+    description: Whether drydock reported a failure. The action fails as its last step when this is true.
+    value: ${{ steps.run.outputs.failed }}
   diff-path:
     description: Local path to the rendered manifest diff file.
     value: ${{ steps.run.outputs.diff-path }}
@@ -456,6 +471,7 @@ runs:
         DRYDOCK_INPUT_CHANGED_ONLY: ${{ inputs.changed-only }}
         DRYDOCK_INPUT_CHANGED_ONLY_INCLUDE: ${{ inputs.changed-only-include }}
         DRYDOCK_INPUT_CHANGED_ONLY_IGNORE: ${{ inputs.changed-only-ignore }}
+        DRYDOCK_INPUT_CHECK_IMAGES: ${{ inputs.check-images }}
         DRYDOCK_INPUT_COMMENT_EMPTY: ${{ inputs.comment-empty }}
         DRYDOCK_INPUT_COMMENT_MODE: ${{ inputs.comment-mode }}
         DRYDOCK_INPUT_DIFF_MAX_BYTES: ${{ inputs.diff-max-bytes }}
@@ -575,3 +591,10 @@ runs:
         DRYDOCK_PR_NUMBER: ${{ github.event.pull_request.number }}
         DRYDOCK_GITHUB_TOKEN: ${{ steps.app-token-client.outputs.token || steps.app-token-legacy.outputs.token || inputs.github-token || github.token }}
       run: '"${GITHUB_ACTION_PATH}/comment.sh"'
+
+    - name: Fail on drydock errors
+      if: ${{ always() && steps.run.outputs.failed == 'true' }}
+      shell: bash
+      run: |
+        echo "::error title=drydock::drydock reported a failure. See the Run drydock step log, the pull request comments, and the job summary."
+        exit 1
