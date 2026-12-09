@@ -8,6 +8,7 @@ import (
 	"github.com/sholdee/drydock/internal/cacheevent"
 	"github.com/sholdee/drydock/internal/diagnostic"
 	"github.com/sholdee/drydock/internal/diff"
+	"github.com/sholdee/drydock/internal/imagecheck"
 )
 
 // Application identifies an Argo CD Application.
@@ -127,11 +128,54 @@ type Resource struct {
 
 // ImageDiffResult is returned by image diff operations.
 type ImageDiffResult struct {
-	Added       []string
-	Removed     []string
-	Unchanged   []string
+	Added     []string
+	Removed   []string
+	Unchanged []string
+	// Checks holds one registry check per added image, in the order of
+	// Added, when Config.CheckImages is set. It is nil when no check ran.
+	Checks      []ImageCheck
 	Diagnostics []Diagnostic
 	CacheEvents []CacheEvent
+}
+
+// ImageCheckStatus is the result of one image registry check.
+type ImageCheckStatus string
+
+const (
+	// ImageCheckFound means the registry answered 200 for the manifest.
+	ImageCheckFound ImageCheckStatus = "found"
+	// ImageCheckMissing means the registry answered 404.
+	ImageCheckMissing ImageCheckStatus = "missing"
+	// ImageCheckDenied means the registry answered 401 or 403. Some
+	// registries give this answer for a repository that does not exist.
+	ImageCheckDenied ImageCheckStatus = "denied"
+	// ImageCheckUnknown means the check got no usable answer, for example
+	// a network error, a timeout, or a rate limit.
+	ImageCheckUnknown ImageCheckStatus = "unknown"
+	// ImageCheckInvalid means the string is not a valid image reference.
+	ImageCheckInvalid ImageCheckStatus = "invalid"
+	// ImageCheckSkipped means the reference has no tag and no digest and
+	// appears only outside Pod templates, so its controller can supply the
+	// tag. It is not checked.
+	ImageCheckSkipped ImageCheckStatus = "skipped"
+)
+
+// ImageCheck is the registry check result for one image reference.
+type ImageCheck struct {
+	Image   string
+	Status  ImageCheckStatus
+	Message string
+}
+
+func imageChecksFromInternal(checks []imagecheck.Result) []ImageCheck {
+	if checks == nil {
+		return nil
+	}
+	out := make([]ImageCheck, 0, len(checks))
+	for _, check := range checks {
+		out = append(out, ImageCheck{Image: check.Image, Status: ImageCheckStatus(check.Status), Message: check.Message})
+	}
+	return out
 }
 
 func renderResultFromBuild(result app.BuildResult) RenderResult {

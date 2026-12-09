@@ -1578,3 +1578,51 @@ func testParent() Parent {
 		SourcePath:  "apps/a",
 	}
 }
+
+func TestExtractImageRefsRecordsWorkloadProvenance(t *testing.T) {
+	docs := []Document{
+		{Body: `
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s
+spec:
+  version: v1.34.1+k3s1
+  upgrade:
+    image: rancher/k3s-upgrade
+`},
+		{Body: `
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: init
+          image: busybox
+      containers:
+        - name: web
+          image: ghcr.io/example/web:v1
+`},
+		{Body: `
+apiVersion: example.test/v1
+kind: Example
+metadata:
+  name: shared
+spec:
+  image: ghcr.io/example/web:v1
+`},
+	}
+
+	got := ExtractImageRefs(docs)
+	want := []ImageRef{
+		{Image: "busybox", Workload: true},
+		{Image: "ghcr.io/example/web:v1", Workload: true},
+		{Image: "rancher/k3s-upgrade", Workload: false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ExtractImageRefs() = %#v, want %#v", got, want)
+	}
+}

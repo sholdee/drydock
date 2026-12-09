@@ -369,6 +369,20 @@ remote's host and repository name but a different owner. The pr-action's
 symref) so render-test-only configs — which never run fetch-base — still get
 default-branch self-resolution.
 
+`--check-images` (`get images`, `diff images`, `Config.CheckImages`) is the
+only path that contacts container image registries (`internal/imagecheck`).
+It is opt-in, rejects `--offline`, keeps no cache, and sends one manifest
+`HEAD` per unique normalized reference (GET only after a 405). `diff images`
+checks added images only. `diff.ExtractImageRefs` records whether a reference
+came from a Pod template. A reference with no tag and no digest outside Pod
+templates is `skipped`, because controllers such as system-upgrade-controller
+add the tag from another field. Credentials come only from
+`--registry-config` per host. Never send `--oci-username`/`--oci-password` to
+image registries. Check results are `image.*` diagnostics plus additive
+status fields: `missing`/`invalid` are errors (exit 2 after output, never an
+error return from `DiffImages`), and `denied`/`unknown` are warnings that
+`--strict` promotes.
+
 `--offline` controls Git, Helm chart, OCI artifact, and remote Kustomize
 network behavior. When it is set, source resolution must use local files, repo
 maps, or existing cache entries. Offline OCI artifact resolution is seam-level:

@@ -7,8 +7,31 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// ImageRef is one rendered image reference and where it came from.
+// Workload is true when at least one occurrence is a container image of a
+// Pod template (Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet,
+// ReplicationController, Job, or CronJob). A reference that only appears in
+// a generic `image:` field of another kind, such as a custom resource, has
+// Workload false: its controller can complete it, for example with a tag
+// from a separate version field.
+type ImageRef struct {
+	Image    string
+	Workload bool
+}
+
 func ExtractImages(docs []Document) []string {
-	images := map[string]struct{}{}
+	refs := ExtractImageRefs(docs)
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, ref.Image)
+	}
+	return out
+}
+
+// ExtractImageRefs returns the same references as ExtractImages, sorted by
+// image, with their workload provenance.
+func ExtractImageRefs(docs []Document) []ImageRef {
+	images := map[string]bool{}
 	for _, doc := range docs {
 		var value any
 		if err := yaml.Unmarshal([]byte(doc.Body), &value); err != nil {
@@ -18,15 +41,15 @@ func ExtractImages(docs []Document) []string {
 		collectExactImageFields(value, images)
 	}
 
-	out := make([]string, 0, len(images))
-	for image := range images {
-		out = append(out, image)
+	out := make([]ImageRef, 0, len(images))
+	for image, workload := range images {
+		out = append(out, ImageRef{Image: image, Workload: workload})
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].Image < out[j].Image })
 	return out
 }
 
-func collectExactImageFields(value any, images map[string]struct{}) {
+func collectExactImageFields(value any, images map[string]bool) {
 	kind, _ := stringField(value, "kind")
 	if kind == "Secret" {
 		return
@@ -34,7 +57,7 @@ func collectExactImageFields(value any, images map[string]struct{}) {
 	collectExactImageFieldsAt(value, images, kind, nil)
 }
 
-func collectExactImageFieldsAt(value any, images map[string]struct{}, kind string, path []string) {
+func collectExactImageFieldsAt(value any, images map[string]bool, kind string, path []string) {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, child := range typed {
@@ -55,12 +78,12 @@ func collectExactImageFieldsAt(value any, images map[string]struct{}, kind strin
 	}
 }
 
-func collectExactImageFieldChild(key string, value any, images map[string]struct{}, kind string, path []string) {
+func collectExactImageFieldChild(key string, value any, images map[string]bool, kind string, path []string) {
 	if skipExactImageFieldPath(kind, path, key) {
 		return
 	}
 	if key == "image" {
-		addImage(value, images)
+		addImage(value, images, false)
 		return
 	}
 	collectExactImageFieldsAt(value, images, kind, append(path, key))
@@ -76,7 +99,7 @@ func skipExactImageFieldPath(kind string, path []string, key string) bool {
 	return kind == "ConfigMap" && (key == "data" || key == "binaryData")
 }
 
-func collectWorkloadImages(value any, images map[string]struct{}) {
+func collectWorkloadImages(value any, images map[string]bool) {
 	kind, ok := stringField(value, "kind")
 	if !ok {
 		return
@@ -100,12 +123,12 @@ func collectWorkloadImages(value any, images map[string]struct{}) {
 			if !ok {
 				continue
 			}
-			addImage(image, images)
+			addImage(image, images, true)
 		}
 	}
 }
 
-func addImage(value any, images map[string]struct{}) {
+func addImage(value any, images map[string]bool, workload bool) {
 	image, ok := value.(string)
 	if !ok {
 		return
@@ -114,7 +137,7 @@ func addImage(value any, images map[string]struct{}) {
 	if image == "" {
 		return
 	}
-	images[image] = struct{}{}
+	images[image] = images[image] || workload
 }
 
 func stringField(value any, key string) (string, bool) {

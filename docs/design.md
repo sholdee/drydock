@@ -9,7 +9,10 @@ The core design target is runtime-offline analysis: default workflows require
 no running Kubernetes cluster, Argo CD instance, `kubectl`, `argocd`, Helm CLI,
 Kustomize CLI, repo-server, or external render service. Declared Git, HTTP
 Helm, OCI Helm, OCI artifact, and remote Kustomize sources may be fetched into
-explicit drydock caches unless `--offline` is set.
+explicit drydock caches unless `--offline` is set. With the opt-in
+`--check-images` flag, `get images` and `diff images` also send manifest
+`HEAD` requests to container image registries. That check stores nothing and
+cannot be combined with `--offline`.
 
 ## Runtime Boundary
 
