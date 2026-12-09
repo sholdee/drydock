@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/sholdee/drydock/internal/app"
 	cliformat "github.com/sholdee/drydock/internal/format"
+	"github.com/sholdee/drydock/internal/imagecheck"
 	"github.com/sholdee/drydock/internal/report"
 	"github.com/sholdee/drydock/internal/report/diffhtml"
 	"github.com/sholdee/drydock/internal/report/dyffreport"
@@ -171,6 +173,7 @@ func newDiffImagesCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 	imagesColor := diffColorAuto
 	imagesMarkdownMaxBytes := report.DefaultMaxBytes
 	imagesMarkdownDiagnostics := string(report.DiagnosticsModeAll)
+	checkImages := false
 	images := &cobra.Command{
 		Use:   "images",
 		Short: "Diff rendered image references",
@@ -192,6 +195,7 @@ func newDiffImagesCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			request.CheckImages = checkImages
 			result, err := deps.Orchestrator.DiffImages(context.Background(), request)
 			diagnosticColor := deps.isTerminal(cmd.ErrOrStderr())
 			if err != nil {
@@ -215,14 +219,23 @@ func newDiffImagesCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 	bindDiffColorFlag(images, &imagesColor)
 	bindDiffMarkdownMaxBytesFlag(images, &imagesMarkdownMaxBytes)
 	bindDiffMarkdownDiagnosticsFlag(images, &imagesMarkdownDiagnostics)
+	bindCheckImagesFlag(images, &checkImages, "added image")
 
 	return images
+}
+
+// bindCheckImagesFlag binds --check-images. scope names what is checked.
+func bindCheckImagesFlag(cmd *cobra.Command, checkImages *bool, scope string) {
+	cmd.Flags().BoolVar(checkImages, "check-images", *checkImages,
+		"check that each "+scope+" exists in its registry with a manifest HEAD request; missing images fail the run (needs network, so not with --offline; credentials come only from --registry-config, never --oci-username/--oci-password)")
 }
 
 type imageDiffOutput struct {
 	Added     []string `json:"added" yaml:"added"`
 	Removed   []string `json:"removed" yaml:"removed"`
 	Unchanged []string `json:"unchanged" yaml:"unchanged"`
+	// Checks is present only with --check-images.
+	Checks *[]imagecheck.Result `json:"checks,omitempty" yaml:"checks,omitempty"`
 }
 
 func diffRequestFromFlags(cmd *cobra.Command, flags commonFlags, repoMaps []source.RepoMap) app.DiffRequest {
@@ -406,6 +419,9 @@ func renderImageDiffResult(cmd *cobra.Command, result app.ImageDiffResult, disab
 		return err
 	}
 	code := exitCode(nil, disableDiffExitCode, len(result.Added) > 0 || len(result.Removed) > 0)
+	if imagecheck.Failed(result.Diagnostics) {
+		code = 2
+	}
 	if code != 0 {
 		return ExitError{Code: code}
 	}
@@ -421,6 +437,10 @@ func writeImageDiffOutput(w io.Writer, result app.ImageDiffResult, output string
 			Added:     cloneStringSlice(result.Added),
 			Removed:   cloneStringSlice(result.Removed),
 			Unchanged: cloneStringSlice(result.Unchanged),
+		}
+		if result.Checks != nil {
+			checks := slices.Clone(result.Checks)
+			payload.Checks = &checks
 		}
 		return writeStructuredOutput(w, output, payload)
 	case string(cliformat.OutputName):

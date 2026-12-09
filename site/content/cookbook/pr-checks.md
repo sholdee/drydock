@@ -55,6 +55,17 @@ with:
   fail-on-diff: "true"
 ```
 
+To fail a pull request that adds an image that was never pushed, add
+`--check-images` to the image diff. This step uses
+`--registry-config` for private registries:
+
+```yaml
+- run: >-
+    drydock diff images --repo . --ref HEAD --ref-orig origin/main
+    --check-images --registry-config "$HOME/.docker/config.json"
+    --exit-code=false
+```
+
 Use `pr-action` for the standard render test, manifest diff, image diff,
 artifacts, source cache, and sticky comments. Use `setup-action` when workflow
 YAML should own every drydock command.

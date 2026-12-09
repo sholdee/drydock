@@ -57,6 +57,59 @@ drydock get images --path . -o name
 `get images` uses the same output formats as `get apps`. Diagnostics are
 printed to stderr for both commands.
 
+### Check that images exist
+
+Add `--check-images` to `get images` or `diff images` to make sure that each
+image exists in its registry. `get images` checks every rendered image.
+`diff images` checks only the added images, because those are the images that
+the change brings in. drydock sends one manifest `HEAD` request for each
+unique image and does not pull layers.
+
+```bash
+drydock diff images --repo . --ref HEAD --ref-orig origin/main --check-images
+```
+
+drydock reads an image reference the same way as the kubelet. A reference
+without a registry uses `docker.io`, and a reference without a tag uses
+`latest`. If a reference has a digest, drydock checks the digest and not the
+tag.
+
+Each image gets one of these statuses:
+
+| Status | Meaning | Diagnostic |
+| --- | --- | --- |
+| `found` | The registry has the manifest. | None |
+| `missing` | The registry answered 404. | `image.missing` error |
+| `invalid` | The string is not a valid image reference. | `image.invalid` error |
+| `denied` | The registry answered 401 or 403. | `image.denied` warning |
+| `unknown` | The check got no answer, for example a timeout, a network error, or a rate limit. | `image.unknown` warning |
+| `skipped` | The image was not checked. | None |
+
+A `denied` answer can mean that the image does not exist. Docker Hub and
+GHCR give the same answer for a missing repository and for a private
+repository without credentials. `--strict` makes `denied` and `unknown`
+errors.
+
+The `skipped` status is for a reference that has no tag and no digest and
+that appears only outside a Pod template, for example in a custom resource.
+The controller of that resource can add the tag from another field, so
+drydock does not guess `latest`. drydock checks a reference in a custom
+resource when it has a tag or a digest.
+
+An error makes the command exit with code `2` after it prints the image list.
+Warnings do not change the exit code.
+
+The check needs network access, so `--check-images` with `--offline` is an
+error. Each check stops after 30 seconds. Checks run in parallel, up to the
+`--parallelism` value.
+
+Registry credentials come only from `--registry-config`, per registry host.
+drydock never sends `--oci-username` and `--oci-password` to image
+registries, because a run contacts many public registries. The `--oci-*` TLS
+flags apply, and `--oci-ca-file` is added to the system trust pool. drydock
+does not read `~/.docker/config.json` unless you pass it as
+`--registry-config`.
+
 By default, fleet commands recursively render discovered Applications to find
 additional Argo CD `Application`, `ApplicationSet`, `AppProject`, and settings
 objects in their desired output. Discovery stops when it converges, with a

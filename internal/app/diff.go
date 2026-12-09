@@ -16,6 +16,7 @@ import (
 	"github.com/sholdee/drydock/internal/diagnostic"
 	"github.com/sholdee/drydock/internal/diff"
 	"github.com/sholdee/drydock/internal/gitref"
+	"github.com/sholdee/drydock/internal/imagecheck"
 	"github.com/sholdee/drydock/internal/manifest"
 	"github.com/sholdee/drydock/internal/ociartifact"
 	"github.com/sholdee/drydock/internal/pathsafety"
@@ -54,6 +55,10 @@ type DiffRequest struct {
 	// (selectDiffSidesByLabels). With ChangedOnly, an Application is diffed
 	// only when it is selected and changed.
 	LabelSelector labels.Selector
+	// CheckImages makes DiffImages check that each added image exists in
+	// its registry (see internal/imagecheck). It needs network access, so
+	// it cannot be combined with Offline.
+	CheckImages bool
 
 	changedPaths          []string
 	persistentRenderCache *persistentRenderCache
@@ -79,9 +84,14 @@ type DiffResult struct {
 }
 
 type ImageDiffResult struct {
-	Added       []string
-	Removed     []string
-	Unchanged   []string
+	Added     []string
+	Removed   []string
+	Unchanged []string
+	// Checks holds one registry check result per added image when
+	// DiffRequest.CheckImages is set, in the order of Added. A failed check
+	// adds an image.* diagnostic but never an error return: the image diff
+	// itself stays valid, and callers decide the exit status.
+	Checks      []imagecheck.Result
 	Diagnostics []diagnostic.Diagnostic
 	CacheEvents []cacheevent.Event
 }
@@ -266,6 +276,9 @@ func (o Orchestrator) DiffImages(ctx context.Context, request DiffRequest) (resu
 	if err := request.validateCredentialHosts(); err != nil {
 		return ImageDiffResult{}, err
 	}
+	if err := ValidateImageCheck(request.CheckImages, request.Offline); err != nil {
+		return ImageDiffResult{}, err
+	}
 	request, cleanup, err := resolveDiffRequestPaths(ctx, request, true)
 	if err != nil {
 		return ImageDiffResult{}, err
@@ -316,14 +329,69 @@ func (o Orchestrator) DiffImages(ctx context.Context, request DiffRequest) (resu
 		return ImageDiffResult{Diagnostics: diagnostics, CacheEvents: cacheEvents}, err
 	}
 
-	added, removed, unchanged := compareStringSets(diff.ExtractImages(leftDocs), diff.ExtractImages(rightDocs))
-	return ImageDiffResult{
+	rightRefs := diff.ExtractImageRefs(rightDocs)
+	added, removed, unchanged := compareStringSets(diff.ExtractImages(leftDocs), imageNames(rightRefs))
+	result = ImageDiffResult{
 		Added:       added,
 		Removed:     removed,
 		Unchanged:   unchanged,
 		Diagnostics: diagnostics,
 		CacheEvents: cacheEvents,
-	}, buildErr
+	}
+	if buildErr != nil {
+		return result, buildErr
+	}
+	return result, checkAddedImages(ctx, request, &result, rightRefs)
+}
+
+// checkAddedImages checks result.Added against their registries when
+// request.CheckImages is set. It then always sets a non-nil result.Checks,
+// so renderers know that the check ran even when nothing was added.
+func checkAddedImages(ctx context.Context, request DiffRequest, result *ImageDiffResult, rightRefs []diff.ImageRef) error {
+	if !request.CheckImages {
+		return nil
+	}
+	checks, err := imagecheck.Check(ctx, addedImageRefs(rightRefs, result.Added), imagecheck.Options{
+		Credentials: request.OCICredentials,
+		Parallelism: request.Parallelism,
+	})
+	if err != nil {
+		return err
+	}
+	result.Checks = checks
+	result.Diagnostics = append(result.Diagnostics, imagecheck.Diagnostics(checks, request.Strict)...)
+	return nil
+}
+
+// ValidateImageCheck rejects an image check in an offline run: the check
+// needs registry access, and a silent skip would hide that it did not run.
+func ValidateImageCheck(checkImages, offline bool) error {
+	if checkImages && offline {
+		return errors.New("--check-images needs registry access and cannot be used with --offline")
+	}
+	return nil
+}
+
+func imageNames(refs []diff.ImageRef) []string {
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, ref.Image)
+	}
+	return out
+}
+
+// addedImageRefs returns the refs whose image is in added, in the order of
+// added.
+func addedImageRefs(refs []diff.ImageRef, added []string) []diff.ImageRef {
+	byImage := make(map[string]diff.ImageRef, len(refs))
+	for _, ref := range refs {
+		byImage[ref.Image] = ref
+	}
+	out := make([]diff.ImageRef, 0, len(added))
+	for _, image := range added {
+		out = append(out, byImage[image])
+	}
+	return out
 }
 
 func cacheEventsFromBuilds(leftBuild, rightBuild BuildResult) []cacheevent.Event {

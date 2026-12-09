@@ -27,6 +27,14 @@ Package-level `Render`, `ListApplications`, `DiffApplications`, and
 CLI. Declared Git, chart, OCI artifact, and remote Kustomize inputs may be
 fetched unless the request is configured for offline/cache-only behavior.
 
+`Config.CheckImages` mirrors `diff images --check-images` for `DiffImages`.
+The result has one `ImageCheck` for each added image in
+`ImageDiffResult.Checks`, and `Checks` is nil when no check ran. A failed
+check adds an `image.*` diagnostic but does not make `DiffImages` return an
+error. `CheckImages` with `Offline` is an error. Image registries get
+credentials only from `OCICredentials.RegistryConfig`, never from
+`OCICredentials.Username` and `Password`.
+
 `Config.RemoteResourceCredentials` mirrors the `--remote-*` flags. Its
 `Hosts` field mirrors `--remote-auth-host`, and a credential without a `Hosts`
 entry fails the call before drydock fetches anything. A custom

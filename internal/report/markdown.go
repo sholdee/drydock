@@ -126,6 +126,11 @@ type appGroup struct {
 type imageDiffRow struct {
 	change string
 	image  string
+	// status is the registry check status of an added image. It is empty
+	// for removed images and when no check ran.
+	status string
+	// checked adds the Status column to every row of the table.
+	checked bool
 }
 
 func WriteDiffMarkdown(w io.Writer, result app.DiffResult, options MarkdownOptions) (MarkdownResult, error) {
@@ -222,7 +227,7 @@ func ImageDiffMarkdown(result app.ImageDiffResult, options MarkdownOptions) ([]b
 	if len(rows) == 0 {
 		state.appendBounded(noImageDiffMarkdown())
 	} else {
-		state.appendImageRows(rows)
+		state.appendImageRows(rows, result.Checks != nil)
 	}
 	if errorsFit {
 		state.appendBounded(warningsPart)
@@ -299,8 +304,11 @@ func (s *markdownState) appendAppDetails(groups []appGroup, openDetails bool) {
 	}
 }
 
-func (s *markdownState) appendImageRows(rows []imageDiffRow) {
+func (s *markdownState) appendImageRows(rows []imageDiffRow, checked bool) {
 	table := "| Change | Image |\n| --- | --- |\n"
+	if checked {
+		table = "| Change | Image | Status |\n| --- | --- | --- |\n"
+	}
 	finalNote := imageRowsOmittedMarkdown(0, len(rows), true)
 	if s.maxBytes != 0 && s.buffer.Len()+len(table)+len(finalNote) > s.maxBytes {
 		s.truncated = true
@@ -383,12 +391,17 @@ func groupedDiffs(results []diff.Result) []appGroup {
 }
 
 func imageDiffRows(result app.ImageDiffResult) []imageDiffRow {
+	checked := result.Checks != nil
+	statuses := make(map[string]string, len(result.Checks))
+	for _, check := range result.Checks {
+		statuses[check.Image] = string(check.Status)
+	}
 	rows := make([]imageDiffRow, 0, len(result.Added)+len(result.Removed))
 	for _, image := range result.Added {
-		rows = append(rows, imageDiffRow{change: "added", image: image})
+		rows = append(rows, imageDiffRow{change: "added", image: image, status: statuses[image], checked: checked})
 	}
 	for _, image := range result.Removed {
-		rows = append(rows, imageDiffRow{change: "removed", image: image})
+		rows = append(rows, imageDiffRow{change: "removed", image: image, checked: checked})
 	}
 	return rows
 }
@@ -643,6 +656,9 @@ func noImageDiffMarkdown() string {
 }
 
 func imageDiffRowMarkdown(row imageDiffRow) string {
+	if row.checked {
+		return fmt.Sprintf("| %s | %s | %s |\n", row.change, markdownCodeSpan(tableCellText(row.image)), row.status)
+	}
 	return fmt.Sprintf("| %s | %s |\n", row.change, markdownCodeSpan(tableCellText(row.image)))
 }
 

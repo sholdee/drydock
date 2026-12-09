@@ -89,6 +89,18 @@ type Config struct {
 	// Offline disables source-network acquisition and requires local inputs,
 	// explicit repo maps, or cache hits.
 	Offline bool
+	// CheckImages makes DiffImages check that each added image exists in
+	// its registry with a manifest HEAD request. Results are in
+	// ImageDiffResult.Checks, and a check that fails adds an image.*
+	// diagnostic: missing and invalid references are errors, denied and
+	// unknown results are warnings that Strict promotes. A failed check
+	// never makes DiffImages return an error. The check needs network
+	// access, so DiffImages rejects CheckImages with Offline. Registry
+	// credentials come only from OCICredentials.RegistryConfig, per host;
+	// OCICredentials.Username and Password are never sent to image
+	// registries. The OCICredentials TLS fields apply, and the CA file is
+	// added to the system pool.
+	CheckImages bool
 	// RefreshCharts refreshes chart cache entries instead of reusing cached
 	// charts when network acquisition is allowed. One call refreshes each
 	// chart cache entry at most once, also when chart versions that differ
@@ -292,11 +304,14 @@ func DiffImages(ctx context.Context, config Config) (ImageDiffResult, error) {
 
 // DiffImages compares image references between the client's PathOrig and Path.
 func (client *Client) DiffImages(ctx context.Context) (ImageDiffResult, error) {
-	result, err := client.orchestrator.DiffImages(ctx, client.diffRequest())
+	request := client.diffRequest()
+	request.CheckImages = client.config.CheckImages
+	result, err := client.orchestrator.DiffImages(ctx, request)
 	return ImageDiffResult{
 		Added:       append([]string(nil), result.Added...),
 		Removed:     append([]string(nil), result.Removed...),
 		Unchanged:   append([]string(nil), result.Unchanged...),
+		Checks:      imageChecksFromInternal(result.Checks),
 		Diagnostics: diagnosticsFromInternal(result.Diagnostics),
 		CacheEvents: cacheEventsFromInternal(result.CacheEvents),
 	}, err

@@ -22,6 +22,15 @@ Use `-o` or `--output` to select the format supported by each command:
 diffs, and removed-only image changes print no names while still counting as a
 diff for exit-code behavior.
 
+With `--check-images`, the image output also shows the result of each
+registry check. The `get images` table gets a `STATUS` column. Each JSON or
+YAML object gets a `status` field and, when there is more to say, a `message`
+field. `diff images` JSON and YAML get a top-level `checks` list with an
+`image`, `status`, and `message` for each added image. The `added` list stays
+a list of strings. The `diff images` markdown table gets a `Status` column.
+Unified and name output do not change. For the statuses, see
+[Check that images exist](/reference/cli/#check-that-images-exist).
+
 Diagnostics remain on stderr for unified, JSON, YAML, and name output so stdout
 stays parseable. Markdown diff output embeds successful diagnostics in the
 generated report because the markdown document is the review surface: errors
@@ -133,6 +142,10 @@ Diff commands use fixed exit codes:
 
 Use `--exit-code=false` for local inspection when a diff should not fail the
 command.
+
+With `--check-images`, a `missing` or `invalid` image makes `diff images` and
+`get images` exit with code `2` after the output is printed.
+`--exit-code=false` does not change this.
 
 For related operator guides, see the [reference hub](/reference/). For action
 outputs and PR comment controls, see the [GitHub Actions guide](/workflows/github-actions/).

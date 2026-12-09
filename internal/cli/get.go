@@ -11,6 +11,7 @@ import (
 	"github.com/sholdee/drydock/internal/diagnostic"
 	"github.com/sholdee/drydock/internal/diff"
 	cliformat "github.com/sholdee/drydock/internal/format"
+	"github.com/sholdee/drydock/internal/imagecheck"
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/labels"
 )
@@ -68,6 +69,7 @@ func newGetCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 	imagesFlags.output = string(cliformat.OutputTable)
 	imagesFlags.parallelism = defaultRenderAppsParallelism()
 	imagesFlags.engineFingerprint = engineFingerprintFromVersionInfo(info)
+	checkImages := false
 	images := &cobra.Command{
 		Use:   "images",
 		Short: "List rendered image references",
@@ -86,6 +88,9 @@ func newGetCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 				return err
 			}
 			buildRequest := buildRequestFromFlags(cmd, imagesFlags, repoMaps)
+			if err := app.ValidateImageCheck(checkImages, buildRequest.Offline); err != nil {
+				return err
+			}
 			buildResult, err := deps.Orchestrator.BuildSelection(context.Background(), buildRequest, func(apps []argoappv1.Application) []argoappv1.Application {
 				return filterApplicationsBySelector(apps, selector)
 			})
@@ -98,11 +103,16 @@ func newGetCommand(info VersionInfo, deps Dependencies) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return renderGetImages(cmd, output, imagesFromBuild(buildResult))
+			refs := imageRefsFromBuild(buildResult)
+			if !checkImages {
+				return renderGetImages(cmd, output, refs, nil)
+			}
+			return checkAndRenderGetImages(cmd, output, refs, buildRequest)
 		},
 	}
 	bindCommonFlags(images, &imagesFlags)
 	bindSelectorFlag(images, &imagesFlags)
+	bindCheckImagesFlag(images, &checkImages, "rendered image")
 
 	cmd.AddCommand(apps, images)
 	return cmd
@@ -130,17 +140,50 @@ func renderGetApps(cmd *cobra.Command, output cliformat.Output, applications []a
 	}
 }
 
-func renderGetImages(cmd *cobra.Command, output cliformat.Output, images []string) error {
-	projections := imageProjections(images)
+// checkAndRenderGetImages runs --check-images for get images: diagnostics
+// go to stderr, the list with statuses to stdout, and an image check error
+// exits 2 after the list is printed.
+func checkAndRenderGetImages(cmd *cobra.Command, output cliformat.Output, refs []diff.ImageRef, buildRequest app.BuildRequest) error {
+	checks, err := imagecheck.Check(context.Background(), refs, imagecheck.Options{
+		Credentials: buildRequest.OCICredentials,
+		Parallelism: buildRequest.Parallelism,
+	})
+	if err != nil {
+		return err
+	}
+	checkDiagnostics := imagecheck.Diagnostics(checks, buildRequest.Strict)
+	if err := renderDiagnostics(cmd.ErrOrStderr(), checkDiagnostics); err != nil {
+		return err
+	}
+	if err := renderGetImages(cmd, output, refs, checks); err != nil {
+		return err
+	}
+	if imagecheck.Failed(checkDiagnostics) {
+		return ExitError{Code: 2}
+	}
+	return nil
+}
+
+// renderGetImages prints the image list. checks, when not nil, holds one
+// check result per ref and adds a STATUS column and status/message fields.
+func renderGetImages(cmd *cobra.Command, output cliformat.Output, refs []diff.ImageRef, checks []imagecheck.Result) error {
+	images := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		images = append(images, ref.Image)
+	}
 	switch output {
 	case cliformat.OutputTable:
-		return cliformat.Table(cmd.OutOrStdout(), []cliformat.Column{{Header: "IMAGE", Key: "image"}}, imageTableRows(images))
+		columns := []cliformat.Column{{Header: "IMAGE", Key: "image"}}
+		if checks != nil {
+			columns = append(columns, cliformat.Column{Header: "STATUS", Key: "status"})
+		}
+		return cliformat.Table(cmd.OutOrStdout(), columns, imageTableRows(images, checks))
 	case cliformat.OutputName:
 		return cliformat.Name(cmd.OutOrStdout(), images)
 	case cliformat.OutputJSON:
-		return cliformat.JSON(cmd.OutOrStdout(), projections)
+		return cliformat.JSON(cmd.OutOrStdout(), imageProjections(images, checks))
 	case cliformat.OutputYAML:
-		return cliformat.YAMLMulti(cmd.OutOrStdout(), anySlice(projections))
+		return cliformat.YAMLMulti(cmd.OutOrStdout(), anySlice(imageProjections(images, checks)))
 	default:
 		return fmt.Errorf("unsupported output %q", output)
 	}
@@ -326,23 +369,34 @@ func stringValue(value any) string {
 	return out
 }
 
-func imageProjections(images []string) []map[string]any {
+func imageProjections(images []string, checks []imagecheck.Result) []map[string]any {
 	out := make([]map[string]any, 0, len(images))
-	for _, image := range images {
-		out = append(out, map[string]any{"image": image})
+	for index, image := range images {
+		projection := map[string]any{"image": image}
+		if checks != nil {
+			projection["status"] = string(checks[index].Status)
+			if checks[index].Message != "" {
+				projection["message"] = checks[index].Message
+			}
+		}
+		out = append(out, projection)
 	}
 	return out
 }
 
-func imageTableRows(images []string) []map[string]string {
+func imageTableRows(images []string, checks []imagecheck.Result) []map[string]string {
 	rows := make([]map[string]string, 0, len(images))
-	for _, image := range images {
-		rows = append(rows, map[string]string{"image": image})
+	for index, image := range images {
+		row := map[string]string{"image": image}
+		if checks != nil {
+			row["status"] = string(checks[index].Status)
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }
 
-func imagesFromBuild(result app.BuildResult) []string {
+func imageRefsFromBuild(result app.BuildResult) []diff.ImageRef {
 	docs := make([]diff.Document, 0, len(result.Manifests))
 	for _, manifest := range result.Manifests {
 		if manifest.Object == nil {
@@ -354,7 +408,7 @@ func imagesFromBuild(result app.BuildResult) []string {
 		}
 		docs = append(docs, diff.Document{Body: string(body)})
 	}
-	return diff.ExtractImages(docs)
+	return diff.ExtractImageRefs(docs)
 }
 
 func anySlice[T any](values []T) []any {

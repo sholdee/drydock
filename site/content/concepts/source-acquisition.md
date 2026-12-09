@@ -358,6 +358,11 @@ TLS caveats:
   material and `--registry-config` are shared by both OCI flows;
   `--oci-username`/`--oci-password` apply to OCI artifact registries only,
   and the HTTP(S) Helm repository client is left on the system pool.
+- `get images --check-images` and `diff images --check-images` also contact
+  image registries. They use `--registry-config` per host and the four TLS
+  flags, with the CA bundle added to the system pool. They never send
+  `--oci-username`/`--oci-password`, because that pair would go to every
+  public image registry in the run.
 - `--oci-insecure-skip-verify` has no per-registry scoping — it disables
   certificate verification for every OCI artifact *and* OCI Helm chart
   registry in the run, including public ones, and any
