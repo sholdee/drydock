@@ -79,50 +79,50 @@ url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/6
 provenance = "github-attestations"
 
 [[tools.hugo]]
-version = "0.171.1"
+version = "0.171.2"
 backend = "aqua:gohugoio/hugo"
 
 [tools.hugo."platforms.linux-arm64"]
-checksum = "sha256:332a02cf1fb8c15717befab8d80b03d47041820c208f614c6c40e3c424067f6f"
+checksum = "sha256:6cb6c15ee8580429345f576ccb2325524a60bddf9559cbb5c8455d5b2f9d8714"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143112"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674429"
 
 [tools.hugo."platforms.linux-arm64-musl"]
-checksum = "sha256:332a02cf1fb8c15717befab8d80b03d47041820c208f614c6c40e3c424067f6f"
+checksum = "sha256:6cb6c15ee8580429345f576ccb2325524a60bddf9559cbb5c8455d5b2f9d8714"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143112"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674429"
 
 [tools.hugo."platforms.linux-x64"]
-checksum = "sha256:fafdf1a78bb49fcf477407e11cb5a4e746cb819aeb870e80253b9e3a6be3537f"
+checksum = "sha256:00e1b0726d687284446337c5308d53a83e64758825a43248086a121124cf13a1"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143110"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674433"
 
 [tools.hugo."platforms.linux-x64-musl"]
-checksum = "sha256:fafdf1a78bb49fcf477407e11cb5a4e746cb819aeb870e80253b9e3a6be3537f"
+checksum = "sha256:00e1b0726d687284446337c5308d53a83e64758825a43248086a121124cf13a1"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143110"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674433"
 
 [tools.hugo."platforms.macos-arm64"]
-checksum = "sha256:b73248d5343272af5ba9b7b31910afcb5cee34352ef05a6e3b0a89217abdb6b6"
+checksum = "sha256:0f3ac1f1ed8d12480947a76e55491d454ec3985a744864d0e9ba11b9b7da934d"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_darwin-universal.pkg"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143307"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_darwin-universal.pkg"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674711"
 
 [tools.hugo."platforms.macos-x64"]
-checksum = "sha256:b73248d5343272af5ba9b7b31910afcb5cee34352ef05a6e3b0a89217abdb6b6"
+checksum = "sha256:0f3ac1f1ed8d12480947a76e55491d454ec3985a744864d0e9ba11b9b7da934d"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_darwin-universal.pkg"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143307"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_darwin-universal.pkg"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674711"
 
 [tools.hugo."platforms.windows-x64"]
-checksum = "sha256:5e53229dd0ef03b555647e2694d3e35b8c5abf494d5438f6fe031820201f58ae"
+checksum = "sha256:88ca38ed170d6de4cf011140e080434b9f1904ff41746eb2c536a39c1790f2d6"
 checksum_source = "mise-versions"
-url = "https://github.com/gohugoio/hugo/releases/download/v0.171.1/hugo_0.171.1_windows-amd64.zip"
-url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/837143311"
+url = "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_windows-amd64.zip"
+url_api = "https://api.github.com/repos/gohugoio/hugo/releases/assets/846674705"
 
 [[tools.lefthook]]
 version = "2.3.2"
