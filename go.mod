@@ -34,7 +34,7 @@ require (
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	helm.sh/helm/v4 v4.3.2
 	k8s.io/api v0.37.2
 	k8s.io/apimachinery v0.37.2
