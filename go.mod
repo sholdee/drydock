@@ -5,8 +5,8 @@ go 1.27.4
 require (
 	dario.cat/mergo v1.0.2
 	github.com/Masterminds/semver/v3 v3.5.0
-	github.com/argoproj/argo-cd/gitops-engine/v3 v3.6.3
-	github.com/argoproj/argo-cd/v3 v3.6.3
+	github.com/argoproj/argo-cd/gitops-engine/v3 v3.6.7
+	github.com/argoproj/argo-cd/v3 v3.6.7
 	github.com/argoproj/pkg v0.13.6
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/distribution/reference v0.6.0
@@ -35,7 +35,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
-	helm.sh/helm/v4 v4.3.2
+	helm.sh/helm/v4 v4.3.3
 	k8s.io/api v0.37.2
 	k8s.io/apimachinery v0.37.2
 	k8s.io/client-go v0.37.2
