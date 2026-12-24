@@ -1,4 +1,5 @@
 .worktrees/
+.claude/worktrees/
 drydock-profiles/
 site/.hugo_build.lock
 site/public/
