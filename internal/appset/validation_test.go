@@ -375,6 +375,38 @@ func TestGenerateWarnsOnInvalidRollingSyncConfig(t *testing.T) {
 			want: []string{"Step 1 has an invalid maxUpdate value: two"},
 		},
 		{
+			// Argo CD v3.6.6 (#31558) treats a negative scaled maxUpdate as
+			// invalid. -10% of one Application rounds down to -1.
+			name: "negative maxUpdate",
+			elements: `          - name: alpha
+            env: dev
+          - name: beta
+            env: prod`,
+			steps: `        - matchExpressions:
+            - key: env
+              operator: In
+              values: [dev]
+          maxUpdate: -1
+        - matchExpressions:
+            - key: env
+              operator: In
+              values: [prod]
+          maxUpdate: -10%
+`,
+			want: []string{"Steps 1, 2 have invalid maxUpdate values: [-1, -10%]"},
+		},
+		{
+			name: "zero maxUpdate stays valid",
+			elements: `          - name: alpha
+            env: dev`,
+			steps: `        - matchExpressions:
+            - key: env
+              operator: In
+              values: [dev]
+          maxUpdate: 0
+`,
+		},
+		{
 			name: "step matching no applications",
 			elements: `          - name: alpha
             env: dev`,

@@ -445,7 +445,8 @@ func rolloutInvalidMaxUpdates(steps []argoappv1.ApplicationSetRolloutStep, appSt
 		if maxUpdate == nil || recorded[stepIdx] {
 			continue
 		}
-		if _, err := intstr.GetScaledValueFromIntOrPercent(maxUpdate, totalCountMap[stepIdx], false); err != nil {
+		// v3.6.6 (e4822de2c): a negative scaled value is invalid too.
+		if scaled, err := intstr.GetScaledValueFromIntOrPercent(maxUpdate, totalCountMap[stepIdx], false); err != nil || scaled < 0 {
 			recorded[stepIdx] = true
 			out = append(out, rolloutInvalidMaxUpdate{stepIndex: stepIdx, maxUpdate: maxUpdate})
 		}

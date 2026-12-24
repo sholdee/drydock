@@ -455,7 +455,10 @@ none, so `drydock diff` shows them all as removed, and `--strict` fails.
 
 Messages reuse Argo CD's text. drydock reports every finding class, while the
 Argo CD condition shows the highest-priority one. The `maxUpdate` check
-assumes the cluster already holds the generated Applications. `--strict`
+assumes the cluster already holds the generated Applications. Since Argo CD
+v3.6.6, a `maxUpdate` that scales to a negative number, such as `-1` or
+`-10%`, is invalid too. Argo CD then updates one Application at a time in
+that step. `--strict`
 promotes `appset.rollout-no-steps` to an error, because Argo CD stops
 reconciling the ApplicationSet. It neither escalates nor fails on
 `appset.invalid-rollout-config`, because Argo CD's `InvalidRolloutConfig`

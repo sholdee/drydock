@@ -637,7 +637,8 @@ Supported:
   `drydock diff`, and `--strict` fails on the warning. Invalid `matchExpressions` operators, Applications selected by several
   steps, invalid `maxUpdate` values, and steps that match no generated
   Application warn as `appset.invalid-rollout-config`, and the Applications
-  still generate. If the step list is not empty, the Argo CD controller sets
+  still generate. A `maxUpdate` that scales to a negative number is invalid
+  (v3.6.6, #31558). If the step list is not empty, the Argo CD controller sets
   `spec.syncPolicy.automated.enabled: false` on each generated Application
   with an automated sync policy. drydock does the same. drydock does not
   model the sync operations that the controller then starts. `--strict`
