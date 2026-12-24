@@ -38,7 +38,7 @@ func TestNormalizeCRDScopeStripsClusterScopedNamespace(t *testing.T) {
 		crManifest("example.com/v1", "Widget", "apps", "namespaced-cr"),
 	}
 	registry := manifest.BuildCRDScopeRegistry(manifestObjects(manifests))
-	diags := normalizeCRDScope(manifests, registry)
+	diags := normalizeCRDScope(manifests, registry, nil)
 	if len(diags) != 0 {
 		t.Fatalf("diagnostics = %#v, want none", diags)
 	}
@@ -57,7 +57,7 @@ func TestNormalizeCRDScopeWarnsOnClusterScopedCollision(t *testing.T) {
 		crManifest("gateway.networking.k8s.io/v1", "GatewayClass", "ns-b", "dup"),
 	}
 	registry := manifest.BuildCRDScopeRegistry(manifestObjects(manifests))
-	diags := normalizeCRDScope(manifests, registry)
+	diags := normalizeCRDScope(manifests, registry, nil)
 	found := false
 	for _, d := range diags {
 		if d.Code == "build.crd-scope-collision" {
