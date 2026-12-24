@@ -175,9 +175,40 @@ func TestKustomizeHelmChartsRejectFlagLikeNames(t *testing.T) {
 	}
 }
 
+// The Argo CD v3.6.7 helm wrapper refuses a post-renderer flag anywhere in
+// the helm template arguments of a helmCharts entry, and it checks the
+// release name before helm loads the chart (GHSA-43vj-mr2c-f2gw).
+func TestKustomizeHelmChartsFollowArgoCDHelmWrapper(t *testing.T) {
+	const postRenderer = "helm wrapper: refusing post-renderer flag from kustomize helm chart inflation (see GHSA-43vj-mr2c-f2gw)"
+	for _, tc := range []struct {
+		name, entry, want string
+	}{
+		{name: "namespace", entry: "    namespace: --post-renderer\n", want: postRenderer},
+		{name: "post-renderer-args", entry: "    apiVersions:\n      - --post-renderer-args=x\n", want: postRenderer},
+		{name: "apiVersions", entry: "    apiVersions:\n      - --post-renderer=/bin/sh\n", want: postRenderer},
+		{name: "kubeVersion", entry: "    kubeVersion: --post-renderer\n", want: postRenderer},
+		// The flag check runs first, then the release name check.
+		{name: "flag before release name", entry: "    releaseName: Bad\n    namespace: --post-renderer\n", want: postRenderer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n"+tc.entry, RenderOptions{}, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Render() error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+	// A flag-like value that is not a post-renderer flag still renders.
+	if _, err := renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n    releaseName: probe\n    apiVersions:\n      - --post-renderers/v1\n", RenderOptions{}, nil); err != nil {
+		t.Fatalf("Render() error = %v, want other flag-like API versions passed through", err)
+	}
+}
+
 // Argo CD v3.6.3 fails a helm.releaseName that helm would reject, before it
-// runs helm. kustomize leaves the check of a helmCharts entry to helm.
+// runs helm. kustomize leaves the check of a helmCharts entry to helm, but
+// the Argo CD v3.6.7 helm wrapper refuses a name with a character helm never
+// accepts before helm runs (GHSA-43vj-mr2c-f2gw).
 func TestHelmRendererValidatesReleaseNameLikeArgoCD(t *testing.T) {
+	const wrapperErr = "helm wrapper: refusing invalid helm release name from kustomize helm chart inflation (see GHSA-43vj-mr2c-f2gw)"
 	for _, name := range []string{strings.Repeat("a", 54), "Upper", "under_score"} {
 		argoErr := argohelm.ValidateReleaseName(name)
 		helmErr := chartv2util.ValidateReleaseName(name)
@@ -190,6 +221,9 @@ func TestHelmRendererValidatesReleaseNameLikeArgoCD(t *testing.T) {
 			t.Fatalf("Helm Render(%q) error = %v, want %q", name, err, want)
 		}
 		want = `release name check failed: release name "` + name + `": ` + helmErr.Error()
+		if name != strings.Repeat("a", 54) {
+			want = wrapperErr
+		}
 		_, err = renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n    releaseName: "+name+"\n", RenderOptions{}, nil)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Kustomize Render(%q) error = %v, want %q", name, err, want)
@@ -243,9 +277,11 @@ func TestHelmRendererPassesReleaseNameAsWritten(t *testing.T) {
 		}
 	}
 
+	// The Argo CD v3.6.7 helm wrapper refuses the literal name of a
+	// helmCharts entry before helm runs (GHSA-43vj-mr2c-f2gw).
 	_, err := renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n    releaseName: '{{ \"x\" }}'\n", RenderOptions{}, nil)
-	if err == nil || !strings.Contains(err.Error(), `release name "{{ \"x\" }}"`) {
-		t.Fatalf("Kustomize Render() error = %v, want the release name check of the literal name", err)
+	if err == nil || !strings.Contains(err.Error(), "helm wrapper: refusing invalid helm release name") {
+		t.Fatalf("Kustomize Render() error = %v, want the wrapper check of the literal name", err)
 	}
 }
 

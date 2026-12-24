@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -392,6 +393,10 @@ func renderOptionsForKustomizeHelmChart(ctx context.Context, helmChart types.Hel
 		namespace = namespaceFallback
 	}
 
+	if err := checkKustomizeHelmWrapperArgs(helmChart, capabilities); err != nil {
+		return RenderOptions{}, err
+	}
+
 	return RenderOptions{
 		AppName:                helmChart.Name,
 		ReleaseName:            helmChart.ReleaseName,
@@ -436,6 +441,40 @@ func renderOptionsForKustomizeHelmChart(ctx context.Context, helmChart types.Hel
 		SkipTests:                    helmChart.SkipTests,
 		helmOutputForKustomize:       true,
 	}, nil
+}
+
+// checkKustomizeHelmWrapperArgs runs the checks of the helm wrapper that
+// Argo CD v3.6.7 puts ahead of helm for kustomize build
+// (util/kustomize/helmwrapper.go, GHSA-43vj-mr2c-f2gw) on the helm template
+// call of one helmCharts entry. kustomize makes that call after it pulls the
+// chart and writes the values, and helm checks the release name only after
+// it loads the chart. The wrapper refuses a post-renderer flag anywhere in
+// the arguments (types.HelmChart.AsHelmArgs), and then a release name that
+// starts with '-' or holds a character other than a-z, 0-9, '.', and '-'.
+// The value files and the chart are absolute paths there, so they never
+// look like a flag.
+func checkKustomizeHelmWrapperArgs(helmChart types.HelmChart, capabilities kustomizeHelmCapabilities) error {
+	values := append([]string{helmChart.ReleaseName, helmChart.Namespace, capabilities.KubeVersion}, capabilities.APIVersions...)
+	if slices.ContainsFunc(values, isHelmPostRendererFlag) {
+		return errors.New("helm wrapper: refusing post-renderer flag from kustomize helm chart inflation (see GHSA-43vj-mr2c-f2gw)")
+	}
+	if name := helmChart.ReleaseName; name != "" && (strings.HasPrefix(name, "-") || strings.ContainsFunc(name, notHelmWrapperReleaseNameRune)) {
+		return errors.New("helm wrapper: refusing invalid helm release name from kustomize helm chart inflation (see GHSA-43vj-mr2c-f2gw)")
+	}
+	return nil
+}
+
+func isHelmPostRendererFlag(arg string) bool {
+	for _, flag := range []string{"--post-renderer", "--post-renderer-args"} {
+		if arg == flag || strings.HasPrefix(arg, flag+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+func notHelmWrapperReleaseNameRune(r rune) bool {
+	return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-'
 }
 
 // validateKustomizeHelmChartArgs runs the checks of

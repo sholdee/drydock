@@ -2617,6 +2617,18 @@ Supported:
   `override`, or `replace`. The Helm release name checks above apply too.
   Earlier drydock releases used the chart name and an empty namespace, and
   checked each entry only when it rendered it.
+- The helm wrapper that Argo CD v3.6.7 runs ahead of Helm for `kustomize
+  build` (`util/kustomize/helmwrapper.go`, GHSA-43vj-mr2c-f2gw). Right
+  before `helm template` runs for a `helmCharts` entry, it refuses a
+  `--post-renderer` or `--post-renderer-args` flag anywhere in the
+  `helm template` arguments. Such a flag can come from `namespace`,
+  `kubeVersion`, or `apiVersions`. It then refuses a
+  `releaseName` that has a character other than `a-z`, `0-9`, `.`, or `-`.
+  Helm rejects those names too, but only after it loads the chart, so a
+  chart error no longer comes first. drydock reports the wrapper's error
+  text. drydock never runs a post-renderer. The wrapper also checks the
+  `helm pull` call of kustomize. drydock fetches the chart itself there, so
+  a post-renderer flag in `repo` or `version` fails with other text.
 - Kustomize `helmCharts` `kubeVersion` and `apiVersions` as kustomize reads
   them (`HelmChartInflationGenerator.go:58-70` at kustomize/api v0.21.3).
   The `apiVersions` of an entry replace the `--helm-api-versions` values
