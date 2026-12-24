@@ -1,0 +1,11 @@
+# The resource.selectors rule in settings/argocd-cm.yaml does not match this
+# label, so Argo CD v3.6.4 and later exclude the ConfigMap: they never apply
+# it and do not list it. drydock drops it too.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: selector-excluded
+  labels:
+    parity.drydock.dev/selector-excluded: "true"
+data:
+  kept: after

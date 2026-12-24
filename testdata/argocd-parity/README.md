@@ -1863,6 +1863,13 @@ both sides before a diff. The fixture covers these sources of ignore rules:
 - argocd-cm `resource.compareoptions`: `ignoreAggregatedRoles`.
 - The resource annotation `argocd.argoproj.io/ignore-differences`.
 
+It also covers one argocd-cm `resource.selectors` rule. Since Argo CD
+v3.6.4 (#31038), a resource that the rule does not match is excluded: Argo
+CD does not apply it, does not list it, and sets an
+`ExcludedResourceWarning` condition. Only the ConfigMap
+`selector-excluded` has the label that the rule refuses, so the rule
+leaves every other resource of the phase alone.
+
 The fixture lives in `live-diff/`. The smoke serves it as a third Git
 repository, `live-diff.git`, with two tagged commits:
 
@@ -1902,7 +1909,9 @@ that no rule removes. So each rule must remove its fields and nothing more.
    file does not list fails the check. drydock must render every expected
    resource, so a resource that drydock never rendered cannot pass as
    unchanged. The stderr of the drydock diff must contain each
-   `drydockWarnings` text, and no other `diff.ignore-*` diagnostic. For a
+   `drydockWarnings` text, and no other `diff.ignore-*` diagnostic. The
+   Argo CD Application must have each `argocdConditions` entry: a condition
+   of that type whose message contains the text. For a
    `comparisonError` Application, Argo CD must report a `ComparisonError`
    condition with sync status `Unknown`, and its own drydock diff must fail
    with the expected message.
@@ -1949,6 +1958,7 @@ depend on the diff mode.
 | | `ConfigMap/annotation-lenient-pointers` | `Synced` | a pointer to a missing path is skipped, and `#/data/ignored` removes `data.ignored` because the first segment is not checked |
 | `parity-live-diff-rules-change` | `ConfigMap/rule-added` | `Synced` | `live-diff-b` adds an Application rule that removes the changed field, and Argo CD uses the new rules |
 | | `ConfigMap/rule-removed` | `OutOfSync` | `live-diff-b` drops the rule for the changed field, so the old rule does not hide the change |
+| `parity-live-diff-selector` | `ConfigMap/selector-kept` | `OutOfSync` | the `resource.selectors` rule matches this ConfigMap, so both sides keep it and report its change. `ConfigMap/selector-excluded` changes too, but neither side may list it. Argo CD must have the `ExcludedResourceWarning` condition in `argocdConditions`, and drydock must warn `settings.resource-selector-mismatch` |
 | `parity-live-diff-invalid-jq` | `ConfigMap/invalid-jq` | `Unknown` | a `jqPathExpressions` entry that does not parse fails the comparison, although no resource matches the rule, and drydock fails with `diff.ignore-rule-invalid` |
 
 ### Deliberately not covered by this fixture

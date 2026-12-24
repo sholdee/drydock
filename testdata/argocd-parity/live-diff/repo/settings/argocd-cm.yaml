@@ -24,3 +24,9 @@ data:
   # Aggregated ClusterRoles: Argo CD ignores their rules.
   resource.compareoptions: |
     ignoreAggregatedRoles: true
+  # Only selector-excluded in workloads/selector has this label, so the rule
+  # excludes only that ConfigMap. "!=" also matches a ConfigMap without the
+  # label, so every other ConfigMap stays watched and managed.
+  resource.selectors: |
+    - kinds: ["ConfigMap"]
+      selector: parity.drydock.dev/selector-excluded!=true
