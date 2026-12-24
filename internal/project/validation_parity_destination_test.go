@@ -331,6 +331,42 @@ func TestValidateApplicationsDestinationParityWithArgoCD(t *testing.T) {
 			},
 			expectDeferred: true,
 		},
+		// Upstream dd604d0e6 (#31523, v3.6.6): a namespace deny entry denies
+		// when its name matches the cluster, not only its server.
+		{
+			name: "namespace deny entry denies a resolved name match",
+			destinations: []argoappv1.ApplicationDestination{
+				{Server: "*", Namespace: "*"},
+				{Name: "prod", Namespace: "!kube-system"},
+			},
+			appDestination: argoappv1.ApplicationDestination{Name: "prod", Namespace: "kube-system"},
+			clusters:       []destinationParityCluster{{Name: "prod", Server: "https://prod.example"}},
+		},
+		{
+			name: "namespace deny entry denies an unresolved name match",
+			destinations: []argoappv1.ApplicationDestination{
+				{Server: "*", Namespace: "*"},
+				{Name: "prod", Namespace: "!kube-system"},
+			},
+			appDestination: argoappv1.ApplicationDestination{Name: "prod", Namespace: "kube-system"},
+			live: [][]destinationParityCluster{
+				{{Name: "prod", Server: "https://prod.example"}},
+				{{Name: "prod", Server: "https://other.example"}},
+			},
+		},
+		{
+			name: "namespace deny entry with name wildcard defers an unresolved server",
+			destinations: []argoappv1.ApplicationDestination{
+				{Server: "*", Namespace: "*"},
+				{Name: "*", Namespace: "!kube-system"},
+			},
+			appDestination: argoappv1.ApplicationDestination{Server: "https://prod.example", Namespace: "kube-system"},
+			live: [][]destinationParityCluster{
+				{{Name: "prod", Server: "https://prod.example"}},
+				{{Server: "https://prod.example"}},
+			},
+			expectDeferred: true,
+		},
 		// A server-only destination at the in-cluster address with no
 		// cluster Secret is Argo CD's built-in in-cluster cluster.
 		{

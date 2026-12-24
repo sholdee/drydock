@@ -63,7 +63,7 @@ func unresolvedOfflineDestination(dest argoappv1.ApplicationDestination, resolut
 }
 
 // offlineDestinationPermitted evaluates Argo CD AppProject.isDestinationMatched
-// (pkg/apis/application/v1alpha1/app_project_types.go, v3.6.2) over a
+// (pkg/apis/application/v1alpha1/app_project_types.go, v3.6.7) over a
 // destination whose name or server is unknown. Every entry is evaluated in
 // three-valued logic: tristateTrue and tristateFalse are what Argo CD decides
 // for every cluster the unknown field could name, and tristateUnknown means
@@ -88,17 +88,21 @@ func offlineDestinationPermitted(proj argoappv1.AppProject, dest offlineDestinat
 		// when the entry's namespace also matches.
 		nameDenied := nameMatched.not().and(tristateOf(isDestinationDenyPattern(item.Name)))
 		serverDenied := serverMatched.not().and(tristateOf(isDestinationDenyPattern(item.Server)))
-		namespaceDenied := namespaceMatched.not().and(tristateOf(isDestinationDenyPattern(item.Namespace))).and(serverMatched)
+		// A deny that needs a cluster name is never definite for an unknown
+		// name: a cluster Secret can have none (util/db SecretToCluster), and
+		// upstream then matches no name pattern.
+		namedDeny := func(t tristate) tristate {
+			if dest.name == "" {
+				return t.and(tristateUnknown)
+			}
+			return t
+		}
+		// v3.6.6 (dd604d0e6): a namespace deny pattern denies when the
+		// entry's server or name matches. Before, only the server counted.
+		namespaceDenied := namespaceMatched.not().and(tristateOf(isDestinationDenyPattern(item.Namespace))).and(serverMatched.or(namedDeny(nameMatched)))
 		// v3.6.2 (4eb468d28): a deny pattern that matches the cluster name
 		// or server denies even when the entry's other identifier matches.
-		// The name veto needs a cluster name, and a cluster Secret can have
-		// none (util/db SecretToCluster), so it is never definite for an
-		// unknown name.
-		nameVetoed := nameDenied
-		if dest.name == "" {
-			nameVetoed = nameVetoed.and(tristateUnknown)
-		}
-		vetoed := nameVetoed.or(serverDenied).and(namespaceMatched)
+		vetoed := namedDeny(nameDenied).or(serverDenied).and(namespaceMatched)
 		unmatchedDenied := nameDenied.or(serverDenied).and(namespaceMatched).or(namespaceDenied)
 
 		anyMatched = anyMatched.or(matched)
