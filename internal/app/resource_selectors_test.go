@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -420,6 +421,85 @@ func TestOrchestratorBuildStrictSelectorExclusionFailsButResourceExclusionPasses
 			assertApplicationStatuses(t, result.Statuses, []ApplicationStatus{
 				{Namespace: "argocd", Name: "demo", Status: tc.wantStatus},
 			})
+		})
+	}
+}
+
+// When Argo CD cannot resolve the destination cluster, CompareAppState
+// returns before it builds the target state (controller/state.go:722-725 at
+// v3.6.7), so it applies no resource.selectors rule and sets no
+// ExcludedResourceWarning. These cases fail in Argo CD whatever cluster
+// Secrets exist only in the live cluster: a name that two cluster Secrets
+// share (util/argo/argo.go:1167-1168), a destination with both a name and a
+// server (argo.go:1153-1154), and the in-cluster cluster that
+// cluster.inClusterEnabled "false" disables (util/db/cluster.go:252-258).
+// drydock then applies no selector: the resource stays in the output and no
+// selector warning is reported.
+func TestOrchestratorBuildResourceSelectorSkipsDestinationArgoCDCannotResolve(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		destination string
+		extra       string
+		secrets     [][2]string
+	}{
+		{
+			name:        "name shared by two cluster Secrets",
+			destination: "    name: shared\n",
+			secrets:     [][2]string{{"shared", "https://shared-a.example.com"}, {"shared", "https://shared-b.example.com"}},
+		},
+		{
+			name:        "both name and server",
+			destination: "    name: prod\n    server: https://prod.example.com\n",
+			secrets:     [][2]string{{"prod", "https://prod.example.com"}},
+		},
+		{
+			name:        "in-cluster disabled",
+			destination: "    name: in-cluster\n",
+			extra:       "  cluster.inClusterEnabled: \"false\"\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTestFile(t, filepath.Join(root, "apps", "demo.yaml"), `apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo
+  namespace: argocd
+spec:
+  source:
+    repoURL: https://github.com/example/repo
+    path: manifests/demo
+    targetRevision: main
+  destination:
+`+tc.destination+`    namespace: default
+`)
+			writeTestFile(t, filepath.Join(root, "manifests", "demo", "cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: demo-cm\ndata:\n  key: value\n")
+			for i, secret := range tc.secrets {
+				writeTestFile(t, filepath.Join(root, "settings", fmt.Sprintf("cluster-%d.yaml", i)), `apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-`+fmt.Sprint(i)+`
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+stringData:
+  name: `+secret[0]+`
+  server: `+secret[1]+`
+`)
+			}
+			// The rule has no clusters field, so it applies to every cluster
+			// that Argo CD could resolve.
+			writeResourceSelectorSettings(t, root, tc.extra, `    - kinds: ["ConfigMap"]
+      selector: team=platform
+`)
+
+			result, _ := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
+			if diags := resourceSelectorDiagnostics(result.Diagnostics); len(diags) != 0 {
+				t.Fatalf("selector diagnostics = %#v, want none", diags)
+			}
+			if len(result.Manifests) != 1 || result.Manifests[0].Object.GetName() != "demo-cm" {
+				t.Fatalf("Manifests = %#v, want the ConfigMap kept", result.Manifests)
+			}
 		})
 	}
 }
