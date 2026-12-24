@@ -1397,17 +1397,22 @@ With the flag on, Argo CD sets one of these conditions on the ApplicationSet:
 | `parity-rolling-sync-duplicate` | same | `Application 'parity-rolling-sync-duplicate-dev' is selected by multiple steps: (1-2)` |
 | `parity-rolling-sync-empty-step` | same | `Steps [2] have no applications matching their criteria` |
 | `parity-rolling-sync-max-update` | same | `Step 1 has an invalid maxUpdate value: 1` |
+| `parity-rolling-sync-negative-max-update` | same | `Step 1 has an invalid maxUpdate value: -1` |
 | `parity-rolling-sync-no-steps` | `ErrorOccurred` `True`, reason `ApplicationSetRolloutError` | `No steps defined for rollout` |
 
 `InvalidRolloutConfig` comes from `getInvalidRolloutConfig`
 (`applicationset/progressivesync/progressive_sync.go:953-971`). It never
 stops Argo CD from creating or updating Applications, so every Application
-of the first five ApplicationSets is in the smoke's `APPLICATIONS` array.
+of the first six ApplicationSets is in the smoke's `APPLICATIONS` array.
 When there are several findings, the condition shows only the one with the
 highest priority (`validation_issues.go:114-128`). The operator fixture has
 two findings (the operator and an empty step 1), so it pins that order.
 Argo CD checks `maxUpdate` only for Applications that already exist, so that
-condition turns `True` on a reconcile after the first one.
+condition turns `True` on a reconcile after the first one. Since Argo CD
+v3.6.6 (#31558), a `maxUpdate` that scales to a negative number is invalid
+too. The `parity-rolling-sync-negative-max-update` fixture pins this with
+`-1`. Argo CD v3.6.5 and earlier showed `Rolling Sync Configured correctly`
+for it.
 
 An empty steps list is different. Argo CD sets `ErrorOccurred` and returns
 before it creates, updates, or deletes any Application
