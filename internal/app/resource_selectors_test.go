@@ -363,3 +363,63 @@ spec:
 		t.Fatalf("Manifests = %#v, want only the ConfigMap", result.Manifests)
 	}
 }
+
+// Argo CD v3.6.4 and later give a resource.exclusions drop and a
+// resource.selectors mismatch the same ExcludedResourceWarning condition
+// type (controller/state.go:809-827 at v3.6.7). drydock keeps them apart on
+// purpose: it warns on a selector exclusion, so --strict fails the
+// Application, and it drops an excluded resource with no diagnostic, so
+// --strict passes. Both cases drop the resource from the output.
+func TestOrchestratorBuildStrictSelectorExclusionFailsButResourceExclusionPasses(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		settings   string
+		wantErr    bool
+		wantStatus string
+		wantDiags  int
+	}{
+		{
+			name:       "resource.selectors mismatch",
+			settings:   "  resource.selectors: |\n    - kinds: [\"ConfigMap\"]\n      selector: team=platform\n",
+			wantErr:    true,
+			wantStatus: ApplicationStatusFail,
+			wantDiags:  1,
+		},
+		{
+			name:       "resource.exclusions drop",
+			settings:   "  resource.exclusions: |\n    - kinds: [\"ConfigMap\"]\n",
+			wantStatus: ApplicationStatusPass,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeBuildApplication(t, root, "demo", "demo-cm")
+			writeTestFile(t, filepath.Join(root, "settings", "argocd-cm.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: argocd-cm\ndata:\n"+tc.settings)
+
+			result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root, Strict: true})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Build() error = %v, want error %t", err, tc.wantErr)
+			}
+			if len(result.Manifests) != 0 {
+				t.Fatalf("Manifests = %#v, want the ConfigMap dropped", result.Manifests)
+			}
+			diags := resourceSelectorDiagnostics(result.Diagnostics)
+			if len(diags) != tc.wantDiags {
+				t.Fatalf("selector diagnostics = %#v, want %d", result.Diagnostics, tc.wantDiags)
+			}
+			for _, diag := range diags {
+				if diag.Severity != diagnostic.SeverityError {
+					t.Fatalf("selector diagnostic = %#v, want an error under --strict", diag)
+				}
+			}
+			for _, diag := range result.Diagnostics {
+				if diag.Severity == diagnostic.SeverityError && diag.Code != diagnostic.CodeSettingsResourceSelectorMismatch {
+					t.Fatalf("diagnostics = %#v, want no other error", result.Diagnostics)
+				}
+			}
+			assertApplicationStatuses(t, result.Statuses, []ApplicationStatus{
+				{Namespace: "argocd", Name: "demo", Status: tc.wantStatus},
+			})
+		})
+	}
+}
