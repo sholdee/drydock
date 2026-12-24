@@ -712,6 +712,7 @@ PROJECT_POLICY_CASES=(
   "argocd|project-policy-destination-deny-server-wins|destination"
   "argocd|project-policy-destination-deny-listed-first|destination"
   "argocd|project-policy-destination-deny-namespace-wins|destination"
+  "argocd|project-policy-destination-deny-namespace-by-name|destination"
   "argocd|project-policy-destination-deny-other-allowed|none"
   "argocd|project-policy-destination-name-in-cluster|none"
   "argocd|project-policy-destination-server-in-cluster-name-policy|none"

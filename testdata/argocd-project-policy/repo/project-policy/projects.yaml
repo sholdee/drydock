@@ -136,6 +136,25 @@ spec:
   sourceNamespaces:
     - argocd
 ---
+# A namespace deny entry also denies when only its name matches the
+# cluster (Argo CD v3.6.6, #31523). Argo CD v3.6.5 and earlier checked only
+# the server, so the allow entry let this Application through.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: project-policy-destination-deny-namespace-by-name
+  namespace: argocd
+spec:
+  sourceRepos:
+    - git://argocd-parity-git.argocd-parity.svc.cluster.local/repo.git
+  destinations:
+    - server: "*"
+      namespace: "*"
+    - name: in-cluster
+      namespace: "!project-policy-workloads"
+  sourceNamespaces:
+    - argocd
+---
 # A deny entry for another server matches this destination, so the
 # allow entry stands.
 apiVersion: argoproj.io/v1alpha1
