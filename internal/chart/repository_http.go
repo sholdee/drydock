@@ -35,7 +35,41 @@ type repositoryChartVersion struct {
 	URLs    []string `yaml:"urls"`
 }
 
+// maxHelmIndexSize is repo.MaxIndexGetSize (helm v4.3.3
+// pkg/repo/v1/chartrepo.go:50-61): the most bytes that helm reads from a
+// repository index.yaml. maxHelmArchiveSize is
+// getter.DefaultMaxHTTPResponseSize (helm v4.3.3 pkg/getter/getter.go:
+// 210-215): the most bytes that helm reads from a chart archive. A value of
+// 0 or less turns a limit off. Tests lower them.
+var (
+	maxHelmIndexSize   int64 = 100 * 1024 * 1024
+	maxHelmArchiveSize int64 = 1024 * 1024 * 1024
+)
+
+// readLimitedBody reads body as the helm HTTP getter does with
+// WithMaxResponseBodySize (helm v4.3.3 pkg/getter/httpgetter.go:103-113):
+// a body over limit bytes fails with helm's error text, which names
+// redactedURL. A body of exactly limit bytes passes.
+func readLimitedBody(body io.Reader, limit int64, redactedURL string) ([]byte, error) {
+	if limit <= 0 {
+		return io.ReadAll(body)
+	}
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("response body from %s exceeds maximum allowed size of %d bytes", redactedURL, limit)
+	}
+	return data, nil
+}
+
 // fetchHTTPIndex fetches the index of the HTTP chart repository of request.
+// drydock reads the index once for the repo-server's own index read and for
+// helm's. Argo CD runs helm on the index after its own read on every path
+// (`helm pull --repo`, or `helm repo add` and `helm dependency build`), so
+// helm's limits apply to the one read, and a limit error fails the request
+// under every version policy.
 func (acquirer DefaultAcquirer) fetchHTTPIndex(ctx context.Context, request Request, opts Options) (repositoryIndex, error) {
 	client := acquirer.Client
 	if client == nil {
@@ -64,7 +98,7 @@ func (acquirer DefaultAcquirer) fetchHTTPIndex(ctx context.Context, request Requ
 	if indexResponse.StatusCode != http.StatusOK {
 		return repositoryIndex{}, fmt.Errorf("fetch chart repository index %s: HTTP %s", redactedIndexURL, indexResponse.Status)
 	}
-	data, err := io.ReadAll(indexResponse.Body)
+	data, err := readLimitedBody(indexResponse.Body, maxHelmIndexSize, redactedIndexURL)
 	if err != nil {
 		return repositoryIndex{}, fmt.Errorf("read chart repository index %s: %s", redactedIndexURL, redactedFetchError(err, indexURL, false))
 	}
@@ -72,7 +106,10 @@ func (acquirer DefaultAcquirer) fetchHTTPIndex(ctx context.Context, request Requ
 	if err := yaml.Unmarshal(data, &index); err != nil {
 		return repositoryIndex{}, fmt.Errorf("decode chart repository index %s: %w", redactedIndexURL, err)
 	}
-	index.helm, index.helmErr = loadHelmIndex(data)
+	index.helm, index.helmErr = loadHelmIndex(data, redactedFetchURL(repository, false))
+	if _, ok := errors.AsType[*helmIndexEntriesError](index.helmErr); ok {
+		return repositoryIndex{}, fmt.Errorf("load chart repository index: %w", index.helmErr)
+	}
 	return index, nil
 }
 
@@ -117,7 +154,7 @@ func (acquirer DefaultAcquirer) fetchHTTPChart(ctx context.Context, request Requ
 	if archiveResponse.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetch chart archive %s: HTTP %s", redactedChartURL, archiveResponse.Status)
 	}
-	data, err := io.ReadAll(archiveResponse.Body)
+	data, err := readLimitedBody(archiveResponse.Body, maxHelmArchiveSize, redactedChartURL)
 	if err != nil {
 		return nil, fmt.Errorf("read chart archive %s: %s", redactedChartURL, redactedFetchError(err, chartURL, true))
 	}
