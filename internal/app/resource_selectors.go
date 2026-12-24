@@ -8,44 +8,71 @@ import (
 	"github.com/sholdee/drydock/internal/diagnostic"
 	"github.com/sholdee/drydock/internal/manifest"
 	"github.com/sholdee/drydock/internal/project"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// resourceSelectorMismatchDiagnostics reports every rendered resource and
-// hook that survives the resource exclusions and inclusions but whose labels
-// do not match the argocd-cm resource.selectors selector for its group,
-// kind, and cluster. Argo CD keeps such a target object managed and adds an
-// ExcludedResourceWarning condition (controller/state.go CompareAppState at
-// v3.6.1); the message embeds that condition's text. The resource stays in
-// the render and diff output.
+// settingsTargetFilter is the target object filter of Argo CD
+// CompareAppState (controller/state.go at v3.6.7) for one Application. A
+// rendered resource or hook that argocd-cm resource.exclusions and
+// resource.inclusions drop is excluded first. Otherwise, when its labels do
+// not match the resource.selectors selector for its group, kind, and
+// cluster, Argo CD v3.6.4 and later exclude it too (#31038): Argo CD never
+// watches such an object, so it is removed from the target state, gets an
+// ExcludedResourceWarning condition, and is not checked against the
+// AppProject. Argo CD v3.6.3 kept it managed and OutOfSync. drydock drops it
+// from the render and diff output and reports a warning that embeds the
+// condition text.
 //
 // Argo CD matches the rule cluster globs against the resolved destination
 // server (GetLabelSelector(..., destCluster.Server)), so the destination is
 // resolved first (project.ResolveDestinationServer); when it cannot be
 // resolved offline, or Argo CD would fail the comparison before matching
 // selectors (an unknown or ambiguous name, a disabled in-cluster cluster),
-// no selector warning is reported.
-func resourceSelectorMismatchDiagnostics(application argoappv1.Application, resources []project.RenderedResource, filter manifest.SettingsResourceFilter, settings config.ArgoSettings) []diagnostic.Diagnostic {
-	if len(filter.Selectors) == 0 {
-		return nil
+// no selector is applied and no selector warning is reported.
+type settingsTargetFilter struct {
+	application argoappv1.Application
+	drop        func(manifest.Identity) bool
+	filter      manifest.SettingsResourceFilter
+	// server is the resolved destination server; selectors apply only when
+	// resolved is true.
+	server   string
+	resolved bool
+
+	diagnostics []diagnostic.Diagnostic
+}
+
+func newSettingsTargetFilter(application argoappv1.Application, filter manifest.SettingsResourceFilter, settings config.ArgoSettings) *settingsTargetFilter {
+	out := &settingsTargetFilter{
+		application: application,
+		drop:        settingsFilterDrop(application, filter, settings),
+		filter:      filter,
 	}
-	cluster, ok := project.ResolveDestinationServer(application.Spec.Destination, settings)
-	if !ok {
-		return nil
+	if len(filter.Selectors) > 0 {
+		out.server, out.resolved = project.ResolveDestinationServer(application.Spec.Destination, settings)
 	}
-	var diags []diagnostic.Diagnostic
-	for _, resource := range resources {
-		selector, mismatch := filter.SelectorMismatch(resource.Object, cluster)
-		if !mismatch {
-			continue
-		}
-		gvk := resource.Object.GroupVersionKind()
-		diags = append(diags, diagnostic.Diagnostic{
-			Code:     diagnostic.CodeSettingsResourceSelectorMismatch,
-			Severity: diagnostic.SeverityWarning,
-			Category: "settings",
-			Message: fmt.Sprintf("Application %s: Resource %s/%s %s does not match the resource selector %q in the settings and will not be watched; it will appear as OutOfSync",
-				applicationName(application), gvk.Group, gvk.Kind, resource.Object.GetName(), selector),
-		})
+	return out
+}
+
+// excluded reports whether Argo CD removes obj from the target state, and
+// records a selector warning when a resource.selectors mismatch removes it.
+func (f *settingsTargetFilter) excluded(obj *unstructured.Unstructured) bool {
+	if f.drop(manifest.IdentityOf(obj)) {
+		return true
 	}
-	return diags
+	if !f.resolved {
+		return false
+	}
+	selector, mismatch := f.filter.SelectorMismatch(obj, f.server)
+	if !mismatch {
+		return false
+	}
+	gvk := obj.GroupVersionKind()
+	f.diagnostics = append(f.diagnostics, diagnostic.Diagnostic{
+		Code:     diagnostic.CodeSettingsResourceSelectorMismatch,
+		Severity: diagnostic.SeverityWarning,
+		Category: "settings",
+		Message: fmt.Sprintf("Application %s: Resource %s/%s %s does not match the resource selector %q in the settings and is excluded",
+			applicationName(f.application), gvk.Group, gvk.Kind, obj.GetName(), selector),
+	})
+	return true
 }

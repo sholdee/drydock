@@ -18,8 +18,9 @@ var coreExcludedResourceRules = []config.ResourceFilterRule{
 type SettingsResourceFilter struct {
 	Exclusions []config.ResourceFilterRule
 	Inclusions []config.ResourceFilterRule
-	// Selectors are the argocd-cm resource.selectors rules. They never drop
-	// a resource: Argo CD only narrows its list/watch calls with them.
+	// Selectors are the argocd-cm resource.selectors rules. Drop ignores
+	// them; SelectorMismatch reports a target that Argo CD v3.6.4 and later
+	// exclude because its labels do not match.
 	Selectors []config.ResourceFilterRule
 }
 
@@ -191,9 +192,9 @@ func (f SettingsResourceFilter) LabelSelector(id Identity, cluster string) strin
 }
 
 // SelectorMismatch reports the applicable resource.selectors selector when
-// obj's labels do not match it. Argo CD keeps such a desired object managed
-// but never watches it (controller/state.go CompareAppState at v3.6.1), so
-// it stays OutOfSync. A selector that does not parse reports no mismatch,
+// obj's labels do not match it. Argo CD never watches such a desired object,
+// so it removes it from the target state (controller/state.go
+// CompareAppState at v3.6.7, #31038). A selector that does not parse reports no mismatch,
 // as upstream: settings loading has already rejected it.
 func (f SettingsResourceFilter) SelectorMismatch(obj *unstructured.Unstructured, cluster string) (string, bool) {
 	if obj == nil {

@@ -738,12 +738,11 @@ func renderOneApplication(ctx context.Context, application argoappv1.Application
 		out.cacheEvents = append(out.cacheEvents, recorder.Events()...)
 		return out
 	}
-	settingsDrop := settingsFilterDrop(application, request.settingsFilter, request.settings)
+	targetFilter := newSettingsTargetFilter(application, request.settingsFilter, request.settings)
 	filteredManifests := make([]render.Manifest, 0, len(rendered.Manifests))
 	policyResources := make([]project.RenderedResource, 0, len(rendered.Manifests)+len(rendered.Hooks))
 	for _, renderedManifest := range rendered.Manifests {
-		id := manifest.IdentityOf(renderedManifest.Object)
-		if settingsDrop(id) {
+		if targetFilter.excluded(renderedManifest.Object) {
 			continue
 		}
 		policyResources = append(policyResources, project.RenderedResource{
@@ -759,7 +758,7 @@ func renderOneApplication(ctx context.Context, application argoappv1.Application
 	// AppProject permission check to every hook task at sync time and, from
 	// v3.5.4, to PreDelete/PostDelete hooks at deletion.
 	for _, hook := range rendered.Hooks {
-		if settingsDrop(manifest.IdentityOf(hook.Object)) {
+		if targetFilter.excluded(hook.Object) {
 			continue
 		}
 		policyResources = append(policyResources, project.RenderedResource{
@@ -769,8 +768,7 @@ func renderOneApplication(ctx context.Context, application argoappv1.Application
 		})
 	}
 
-	selectorDiags := resourceSelectorMismatchDiagnostics(application, policyResources, request.settingsFilter, request.settings)
-	selectorDiags = request.request.normalizeDiagnostics(selectorDiags, false)
+	selectorDiags := request.request.normalizeDiagnostics(targetFilter.diagnostics, false)
 	out.diagnostics = append(out.diagnostics, selectorDiags...)
 	if err := diagnosticFailure(selectorDiags, request.strict); err != nil {
 		out.statuses = append(out.statuses, applicationStatus(application, ApplicationStatusFail, err.Error()))

@@ -3525,20 +3525,23 @@ Supported:
 - `argocd-cm` `resource.selectors` (Argo CD v3.6.1), decoded as Argo CD
   decodes it. An unparsable list or label selector is a
   `settings.resource-selector-invalid` error, because Argo CD fails settings
-  loading on it. Selectors never drop resources: Argo CD only narrows its
-  list/watch calls with them. A rendered resource or hook that survives the
-  resource exclusions and inclusions, but whose labels (after tracking
-  metadata) do not match the ANDed selectors for its group, kind, and
-  cluster, stays in render and diff output with a
-  `settings.resource-selector-mismatch` warning carrying Argo CD's
-  `ExcludedResourceWarning` text: Argo CD will not watch it, so it stays
-  OutOfSync. `--strict` promotes the warning. Cluster globs match the
+  loading on it. A rendered resource or hook that survives the resource
+  exclusions and inclusions, but whose labels (after tracking metadata) do
+  not match the ANDed selectors for its group, kind, and cluster, is
+  excluded, as in Argo CD v3.6.4 and later (#31038). Argo CD does not watch
+  such a resource, so it removes it from the target state: it does not apply
+  it, prune it, or check it against the AppProject. drydock drops it from
+  render and diff output and reports a `settings.resource-selector-mismatch`
+  warning that carries Argo CD's `ExcludedResourceWarning` text. Argo CD
+  v3.6.3 and earlier kept the resource and showed it as OutOfSync.
+  `--strict` promotes the warning. Cluster globs match the
   resolved destination server, as in Argo CD: a destination name resolves
   through the cluster Secrets, and the implicit `in-cluster` name resolves to
   `https://kubernetes.default.svc`. When a name cannot be resolved offline
   (unknown or ambiguous), or the destination is the in-cluster cluster that
   `cluster.inClusterEnabled: "false"` disables, Argo CD fails the comparison
-  before it reads selectors, and no selector warning is reported.
+  before it reads selectors. drydock then applies no selector and reports no
+  selector warning.
 
 ### AppProject Field Semantics
 

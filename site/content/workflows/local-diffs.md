@@ -242,9 +242,10 @@ compare options when rendered status fields should remain visible in PR diffs.
 
 Rendered-resource filters run before diff comparison. Argo CD core exclusions
 and discovered `resource.exclusions`/`resource.inclusions` are applied
-automatically. `resource.selectors` never filters: a resource its selectors do
-not match stays in the diff with a `settings.resource-selector-mismatch`
-warning, because Argo CD keeps it managed but never watches it. Omit CRDs and
+automatically. A resource that its `resource.selectors` do not match is also
+left out of the diff, with a `settings.resource-selector-mismatch` warning.
+Argo CD v3.6.4 and later exclude such a resource, because Argo CD never
+watches it. Omit CRDs and
 Secrets from a pull request diff with:
 
 ```bash

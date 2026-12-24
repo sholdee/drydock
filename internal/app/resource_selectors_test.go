@@ -44,14 +44,16 @@ func TestOrchestratorBuildWarnsOnResourceSelectorMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if len(result.Manifests) != 1 || result.Manifests[0].Object.GetName() != "demo-cm" {
-		t.Fatalf("Manifests = %#v, want the non-matching ConfigMap kept", result.Manifests)
+	// Argo CD v3.6.4 and later exclude a target that its selector does not
+	// match (#31038). v3.6.3 kept it managed and OutOfSync.
+	if len(result.Manifests) != 0 {
+		t.Fatalf("Manifests = %#v, want the non-matching ConfigMap excluded", result.Manifests)
 	}
 	diags := resourceSelectorDiagnostics(result.Diagnostics)
 	if len(diags) != 1 {
 		t.Fatalf("selector diagnostics = %#v, want one", result.Diagnostics)
 	}
-	want := `Application argocd/demo: Resource /ConfigMap demo-cm does not match the resource selector "team=platform" in the settings and will not be watched; it will appear as OutOfSync`
+	want := `Application argocd/demo: Resource /ConfigMap demo-cm does not match the resource selector "team=platform" in the settings and is excluded`
 	if diags[0].Message != want || diags[0].Severity != diagnostic.SeverityWarning || diags[0].Category != "settings" {
 		t.Fatalf("diagnostic = %#v, want message %q", diags[0], want)
 	}
@@ -132,8 +134,8 @@ func TestOrchestratorBuildResourceSelectorClusterRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if len(result.Manifests) != 2 {
-		t.Fatalf("Manifests = %#v, want both ConfigMaps kept", result.Manifests)
+	if len(result.Manifests) != 1 || result.Manifests[0].Object.GetName() != "dev-cm" {
+		t.Fatalf("Manifests = %#v, want only the dev ConfigMap kept", result.Manifests)
 	}
 	diags := resourceSelectorDiagnostics(result.Diagnostics)
 	if len(diags) != 1 || !strings.Contains(diags[0].Message, "argocd/prod: Resource /ConfigMap prod-cm") {
@@ -268,5 +270,96 @@ func TestOrchestratorBuildInvalidResourceSelectorFailsSettings(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("diagnostics = %#v, want %s error", result.Diagnostics, diagnostic.CodeSettingsResourceSelectorInvalid)
+	}
+}
+
+// Argo CD removes a target that its selector does not match before it
+// checks the AppProject (controller/state.go CompareAppState at v3.6.7), so
+// a project that denies the resource does not report it.
+func TestOrchestratorBuildResourceSelectorExclusionSkipsProjectPolicy(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		selector  string
+		wantDeny  bool
+		wantKinds int
+	}{
+		{name: "excluded resource is not checked", selector: "team=platform", wantDeny: false, wantKinds: 0},
+		{name: "matching resource is checked", selector: "!team", wantDeny: true, wantKinds: 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeBuildApplication(t, root, "demo", "demo-cm")
+			writeTestFile(t, filepath.Join(root, "projects", "default.yaml"), `apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos: ["*"]
+  destinations:
+    - name: "*"
+      server: "*"
+      namespace: "*"
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ConfigMap
+`)
+			writeResourceSelectorSettings(t, root, "", `    - kinds: ["ConfigMap"]
+      selector: `+tt.selector+`
+`)
+
+			result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
+			if err != nil {
+				t.Fatalf("Build() error = %v", err)
+			}
+			denied := false
+			for _, diag := range diagnostic.WithStableCodes(result.Diagnostics) {
+				if diag.Code == diagnostic.CodeProjectResourceDenied {
+					denied = true
+				}
+			}
+			if denied != tt.wantDeny {
+				t.Fatalf("diagnostics = %#v, want project resource denial %t", result.Diagnostics, tt.wantDeny)
+			}
+			if got := len(resourceSelectorDiagnostics(result.Diagnostics)); got != 1-tt.wantKinds {
+				t.Fatalf("selector diagnostics = %#v, want %d", result.Diagnostics, 1-tt.wantKinds)
+			}
+		})
+	}
+}
+
+// A hook is a target object too, so a selector mismatch excludes it, and
+// the hook gets the same warning.
+func TestOrchestratorBuildResourceSelectorExcludesHook(t *testing.T) {
+	root := t.TempDir()
+	writeBuildApplication(t, root, "demo", "demo-cm")
+	writeTestFile(t, filepath.Join(root, "manifests", "demo", "hook.yaml"), `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: demo-hook
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hook
+          image: busybox
+`)
+	writeResourceSelectorSettings(t, root, "", `    - kinds: ["Job"]
+      selector: team=platform
+`)
+
+	result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	diags := resourceSelectorDiagnostics(result.Diagnostics)
+	if len(diags) != 1 || !strings.Contains(diags[0].Message, "Resource batch/Job demo-hook does not match") || !strings.HasSuffix(diags[0].Message, "and is excluded") {
+		t.Fatalf("selector diagnostics = %#v, want one for the hook", diags)
+	}
+	if len(result.Manifests) != 1 || result.Manifests[0].Object.GetName() != "demo-cm" {
+		t.Fatalf("Manifests = %#v, want only the ConfigMap", result.Manifests)
 	}
 }
