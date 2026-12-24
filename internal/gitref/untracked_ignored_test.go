@@ -482,3 +482,38 @@ func TestUntrackedIgnoredFilterNeverSkipsMoreThanGit(t *testing.T) {
 		}
 	})
 }
+
+// TestUntrackedIgnoredFilterIgnoresCommittedBareRepository pins that a
+// committed directory laid out as a bare repository is never used as the
+// Git directory of a subdirectory root. Git discovers such a directory
+// before the worktree's own .git, and its committed config and empty index
+// would make every tracked file look untracked, so a committed ignore rule
+// could hide a tracked path from the out-of-bounds symlink check. Argo CD
+// v3.6.7 sets safe.bareRepository=explicit for the same reason
+// (GHSA-32j2-vqvw-hj3m, util/git/client.go builtinGitConfig).
+func TestUntrackedIgnoredFilterIgnoresCommittedBareRepository(t *testing.T) {
+	filterModes(t, func(t *testing.T, _ bool) {
+		isolateGitUserConfig(t)
+		top, _, wt := newSnapshotRepo(t)
+		gitops := filepath.Join(top, "gitops")
+		writeChangeSetFile(t, filepath.Join(gitops, "HEAD"), "ref: refs/heads/main\n")
+		writeChangeSetFile(t, filepath.Join(gitops, "config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n")
+		writeChangeSetFile(t, filepath.Join(gitops, "objects", ".keep"), "")
+		writeChangeSetFile(t, filepath.Join(gitops, "refs", ".keep"), "")
+		writeChangeSetFile(t, filepath.Join(gitops, ".gitignore"), "hidden.yaml\n")
+		writeChangeSetFile(t, filepath.Join(gitops, "app", "hidden.yaml"), "a: 1\n")
+		commitAllSnapshotFiles(t, wt, "fixture")
+		if _, err := wt.Add("gitops/app/hidden.yaml"); err != nil {
+			t.Fatalf("Add() error = %v", err)
+		}
+		commitAllSnapshotFiles(t, wt, "track the ignored file")
+
+		filter, err := OpenUntrackedIgnoredFilter(t.Context(), gitops)
+		if err != nil {
+			t.Fatalf("OpenUntrackedIgnoredFilter() error = %v", err)
+		}
+		if filter.Skip("app/hidden.yaml", false) {
+			t.Fatal("Skip(app/hidden.yaml) = true, want a tracked file kept although a committed bare repository layout sits at the root")
+		}
+	})
+}
