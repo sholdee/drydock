@@ -2622,7 +2622,9 @@ Supported:
   before `helm template` runs for a `helmCharts` entry, it refuses a
   `--post-renderer` or `--post-renderer-args` flag anywhere in the
   `helm template` arguments. Such a flag can come from `namespace`,
-  `kubeVersion`, or `apiVersions`. It then refuses a
+  `kubeVersion`, or `apiVersions`. The namespace is the one kustomize
+  passes to helm, so an entry with no `namespace` inherits the
+  kustomization `namespace` and is checked too. It then refuses a
   `releaseName` that has a character other than `a-z`, `0-9`, `.`, or `-`.
   Helm rejects those names too, but only after it loads the chart, so a
   chart error no longer comes first. drydock reports the wrapper's error

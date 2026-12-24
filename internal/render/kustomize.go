@@ -393,7 +393,7 @@ func renderOptionsForKustomizeHelmChart(ctx context.Context, helmChart types.Hel
 		namespace = namespaceFallback
 	}
 
-	if err := checkKustomizeHelmWrapperArgs(helmChart, capabilities); err != nil {
+	if err := checkKustomizeHelmWrapperArgs(helmChart, namespace, capabilities); err != nil {
 		return RenderOptions{}, err
 	}
 
@@ -452,9 +452,12 @@ func renderOptionsForKustomizeHelmChart(ctx context.Context, helmChart types.Hel
 // the arguments (types.HelmChart.AsHelmArgs), and then a release name that
 // starts with '-' or holds a character other than a-z, 0-9, '.', and '-'.
 // The value files and the chart are absolute paths there, so they never
-// look like a flag.
-func checkKustomizeHelmWrapperArgs(helmChart types.HelmChart, capabilities kustomizeHelmCapabilities) error {
-	values := append([]string{helmChart.ReleaseName, helmChart.Namespace, capabilities.KubeVersion}, capabilities.APIVersions...)
+// look like a flag. namespace is the namespace kustomize passes as
+// --namespace: an empty helmCharts namespace inherits the kustomization
+// namespace (kustomize api internal/target/kusttarget_configplugin.go), so
+// the entry's own field is not enough.
+func checkKustomizeHelmWrapperArgs(helmChart types.HelmChart, namespace string, capabilities kustomizeHelmCapabilities) error {
+	values := append([]string{helmChart.ReleaseName, namespace, capabilities.KubeVersion}, capabilities.APIVersions...)
 	if slices.ContainsFunc(values, isHelmPostRendererFlag) {
 		return errors.New("helm wrapper: refusing post-renderer flag from kustomize helm chart inflation (see GHSA-43vj-mr2c-f2gw)")
 	}

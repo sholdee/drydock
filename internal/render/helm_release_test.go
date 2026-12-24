@@ -197,6 +197,17 @@ func TestKustomizeHelmChartsFollowArgoCDHelmWrapper(t *testing.T) {
 			}
 		})
 	}
+	// An empty helmCharts namespace inherits the kustomization namespace,
+	// which kustomize then passes to helm as --namespace.
+	if _, err := renderReleaseProbeKustomize(t, "namespace: --post-renderer\nhelmCharts:\n  - name: probe\n    releaseName: probe\n", RenderOptions{}, nil); err == nil || !strings.Contains(err.Error(), postRenderer) {
+		t.Fatalf("Render() error = %v, want %q for an inherited namespace", err, postRenderer)
+	}
+	// The wrapper runs before helm loads the chart, so its error wins over
+	// a chart that does not load.
+	brokenChart := map[string]string{"charts/probe/Chart.yaml": "apiVersion: v2\nname: [broken\n"}
+	if _, err := renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n    namespace: --post-renderer\n", RenderOptions{}, brokenChart); err == nil || !strings.Contains(err.Error(), postRenderer) {
+		t.Fatalf("Render() error = %v, want %q before the chart load error", err, postRenderer)
+	}
 	// A flag-like value that is not a post-renderer flag still renders.
 	if _, err := renderReleaseProbeKustomize(t, "helmCharts:\n  - name: probe\n    releaseName: probe\n    apiVersions:\n      - --post-renderers/v1\n", RenderOptions{}, nil); err != nil {
 		t.Fatalf("Render() error = %v, want other flag-like API versions passed through", err)
