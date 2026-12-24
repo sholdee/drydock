@@ -3551,8 +3551,15 @@ Supported:
   `--strict` promotes the warning. Cluster globs match the
   resolved destination server, as in Argo CD: a destination name resolves
   through the cluster Secrets, and the implicit `in-cluster` name resolves to
-  `https://kubernetes.default.svc`. When a name cannot be resolved offline
-  (unknown or ambiguous), or the destination is the in-cluster cluster that
+  `https://kubernetes.default.svc`. A name that no cluster Secret in the
+  repository declares can still resolve through a Secret that exists only
+  in the live cluster, so drydock treats its server as unknown. Argo CD
+  ANDs every matching selector, so drydock excludes the resource only when
+  the rules that match every server already reject it, as it does for
+  resource exclusions. When the answer depends on the server, drydock keeps
+  the resource and reports no selector warning. When a name is ambiguous,
+  when the destination sets both a name and a server, or when the
+  destination is the in-cluster cluster that
   `cluster.inClusterEnabled: "false"` disables, Argo CD fails the comparison
   before it reads selectors. drydock then applies no selector and reports no
   selector warning.

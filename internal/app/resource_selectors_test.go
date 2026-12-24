@@ -219,18 +219,70 @@ func TestResourceSelectorDestinationServer(t *testing.T) {
 	}
 }
 
-func TestOrchestratorBuildResourceSelectorSkipsUnresolvedDestination(t *testing.T) {
-	root := t.TempDir()
-	writeBuildApplicationWithDestination(t, root, "demo", "demo-cm", "unknown-cluster")
-	writeResourceSelectorSettings(t, root, "", `    - selector: team=platform
-`)
+// A destination name that no cluster Secret in the repository declares can
+// still resolve live, so its server is unknown. Argo CD ANDs every matching
+// selector, so drydock excludes the resource only when the rules that match
+// every server already reject it, as DropUnresolved does for
+// resource.exclusions. When the answer depends on the server, the resource
+// stays.
+func TestOrchestratorBuildResourceSelectorUndeclaredDestinationName(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		selectors string
+		excluded  bool
+		selector  string
+	}{
+		{
+			name:      "rule for every cluster excludes",
+			selectors: "    - selector: team=platform\n",
+			excluded:  true,
+			selector:  "team=platform",
+		},
+		{
+			name:      "star cluster glob excludes",
+			selectors: "    - clusters: [\"*\"]\n      selector: team=platform\n",
+			excluded:  true,
+			selector:  "team=platform",
+		},
+		{
+			name:      "cluster glob that depends on the server keeps",
+			selectors: "    - clusters: [\"https://prod-*\"]\n      selector: team=platform\n",
+		},
+		{
+			name:      "matching sure rule with a server-dependent rule keeps",
+			selectors: "    - selector: \"!team\"\n    - clusters: [\"https://prod-*\"]\n      selector: team=platform\n",
+		},
+		{
+			name:      "failing sure rule excludes whatever the other rules say",
+			selectors: "    - selector: team=platform\n    - clusters: [\"https://prod-*\"]\n      selector: \"!team\"\n",
+			excluded:  true,
+			selector:  "team=platform",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeBuildApplicationWithDestination(t, root, "demo", "demo-cm", "unknown-cluster")
+			writeResourceSelectorSettings(t, root, "", tc.selectors)
 
-	result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
-	if err != nil {
-		t.Fatalf("Build() error = %v", err)
-	}
-	if diags := resourceSelectorDiagnostics(result.Diagnostics); len(diags) != 0 {
-		t.Fatalf("selector diagnostics = %#v, want none for an unresolved destination name", diags)
+			result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
+			if err != nil {
+				t.Fatalf("Build() error = %v", err)
+			}
+			diags := resourceSelectorDiagnostics(result.Diagnostics)
+			if !tc.excluded {
+				if len(diags) != 0 || len(result.Manifests) != 1 {
+					t.Fatalf("diagnostics = %#v, manifests = %d, want the ConfigMap kept with no selector warning", diags, len(result.Manifests))
+				}
+				return
+			}
+			if len(result.Manifests) != 0 {
+				t.Fatalf("Manifests = %#v, want the ConfigMap excluded", result.Manifests)
+			}
+			want := `Resource /ConfigMap demo-cm does not match the resource selector "` + tc.selector + `" in the settings and is excluded`
+			if len(diags) != 1 || !strings.Contains(diags[0].Message, want) {
+				t.Fatalf("selector diagnostics = %#v, want one containing %q", diags, want)
+			}
+		})
 	}
 }
 

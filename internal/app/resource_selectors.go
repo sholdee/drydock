@@ -25,18 +25,23 @@ import (
 //
 // Argo CD matches the rule cluster globs against the resolved destination
 // server (GetLabelSelector(..., destCluster.Server)), so the destination is
-// resolved first (project.ResolveDestinationServer); when it cannot be
-// resolved offline, or Argo CD would fail the comparison before matching
-// selectors (an unknown or ambiguous name, a disabled in-cluster cluster),
-// no selector is applied and no selector warning is reported.
+// resolved first (project.ResolveDestinationServer). A name that no
+// discovered cluster Secret declares may still resolve live, so its server
+// is unknown: the filter then excludes a resource only when every possible
+// server excludes it (SelectorMismatchUnresolved). When Argo CD would fail
+// the comparison before it matches selectors (an ambiguous name, both name
+// and server, a disabled in-cluster cluster), no selector is applied and no
+// selector warning is reported.
 type settingsTargetFilter struct {
 	application argoappv1.Application
 	drop        func(manifest.Identity) bool
 	filter      manifest.SettingsResourceFilter
-	// server is the resolved destination server; selectors apply only when
-	// resolved is true.
-	server   string
-	resolved bool
+	// server is the resolved destination server when resolved is true.
+	// unknownServer is true for a destination name that may resolve live.
+	// Selectors apply only in these two cases.
+	server        string
+	resolved      bool
+	unknownServer bool
 
 	diagnostics []diagnostic.Diagnostic
 }
@@ -49,6 +54,7 @@ func newSettingsTargetFilter(application argoappv1.Application, filter manifest.
 	}
 	if len(filter.Selectors) > 0 {
 		out.server, out.resolved = project.ResolveDestinationServer(application.Spec.Destination, settings)
+		out.unknownServer = !out.resolved && project.DestinationNameUndeclared(application.Spec.Destination, settings)
 	}
 	return out
 }
@@ -59,10 +65,14 @@ func (f *settingsTargetFilter) excluded(obj *unstructured.Unstructured) bool {
 	if f.drop(manifest.IdentityOf(obj)) {
 		return true
 	}
-	if !f.resolved {
-		return false
+	var selector string
+	var mismatch bool
+	switch {
+	case f.resolved:
+		selector, mismatch = f.filter.SelectorMismatch(obj, f.server)
+	case f.unknownServer:
+		selector, mismatch = f.filter.SelectorMismatchUnresolved(obj)
 	}
-	selector, mismatch := f.filter.SelectorMismatch(obj, f.server)
 	if !mismatch {
 		return false
 	}

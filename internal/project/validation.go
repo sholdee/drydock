@@ -626,3 +626,29 @@ func dedupeDiagnostics(diags []diagnostic.Diagnostic) []diagnostic.Diagnostic {
 	}
 	return out
 }
+
+// DestinationNameUndeclared reports whether dest names a cluster that no
+// discovered cluster Secret declares, with no server. Argo CD can still
+// resolve such a name through a cluster Secret that exists only in the live
+// cluster, so drydock treats its server as unknown, not as a failed lookup.
+// It is false for the lookups that Argo CD fails before it reads
+// resource.selectors (util/argo GetDestinationCluster): both name and
+// server, a name that several cluster Secrets declare, and a disabled
+// in-cluster cluster, by name or by its Secret.
+func DestinationNameUndeclared(dest argoappv1.ApplicationDestination, settings config.ArgoSettings) bool {
+	name := strings.TrimSpace(dest.Name)
+	if name == "" || NormalizeClusterServer(dest.Server) != "" {
+		return false
+	}
+	if destinationInClusterDisabled(dest, settings) || clusterNameDeclared(name, settings) {
+		return false
+	}
+	// util/db GetClusterServersByName drops the built-in in-cluster name
+	// while cluster.inClusterEnabled is "false", and Argo CD then fails the
+	// lookup (util/db/cluster.go).
+	if name == argoappv1.KubernetesInClusterName && !settings.InClusterEnabled.Value {
+		return false
+	}
+	_, resolution := destinationCluster(dest, settings)
+	return resolution == destinationUnresolved
+}

@@ -210,3 +210,38 @@ func (f SettingsResourceFilter) SelectorMismatch(obj *unstructured.Unstructured,
 	}
 	return selectorText, true
 }
+
+// SelectorMismatchUnresolved is SelectorMismatch for a destination whose
+// server is unknown offline (project.DestinationNameUndeclared). Argo CD
+// ANDs the selectors of every rule that matches the group, kind, and
+// server, so a rule that matches only some servers can only add conditions.
+// It therefore reports a mismatch only when obj fails the selectors of the
+// rules that match every possible server, the way DropUnresolved treats
+// resource.exclusions. When the answer depends on the server, it reports
+// none, so a guess never removes a resource from the output. The reported
+// selector holds only the rules that match every server.
+func (f SettingsResourceFilter) SelectorMismatchUnresolved(obj *unstructured.Unstructured) (string, bool) {
+	if obj == nil {
+		return "", false
+	}
+	id := IdentityOf(obj)
+	selectors := make([]string, 0)
+	for _, rule := range f.Selectors {
+		selector := strings.TrimSpace(rule.Selector)
+		if selector == "" || !resourceRuleMatchesGroup(rule, id.Group) || !resourceRuleMatchesKind(rule, id.Kind) {
+			continue
+		}
+		if ruleMatchesUnknownCluster(rule) == tristateTrue {
+			selectors = append(selectors, selector)
+		}
+	}
+	selectorText := strings.Join(selectors, ",")
+	if selectorText == "" {
+		return "", false
+	}
+	selector, err := labels.Parse(selectorText)
+	if err != nil || selector.Matches(labels.Set(obj.GetLabels())) {
+		return "", false
+	}
+	return selectorText, true
+}
