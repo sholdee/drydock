@@ -417,6 +417,70 @@ spec:
 	}
 }
 
+// An excluded hook is not checked against the AppProject either, and a hook
+// that its selector matches still is.
+func TestOrchestratorBuildResourceSelectorExcludedHookSkipsProjectPolicy(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		selector string
+		wantDeny bool
+	}{
+		{name: "excluded hook is not checked", selector: "team=platform", wantDeny: false},
+		{name: "matching hook is checked", selector: "!team", wantDeny: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeBuildApplication(t, root, "demo", "demo-cm")
+			writeTestFile(t, filepath.Join(root, "manifests", "demo", "hook.yaml"), `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: demo-hook
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hook
+          image: busybox
+`)
+			writeTestFile(t, filepath.Join(root, "projects", "default.yaml"), `apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos: ["*"]
+  destinations:
+    - name: "*"
+      server: "*"
+      namespace: "*"
+  namespaceResourceBlacklist:
+    - group: batch
+      kind: Job
+`)
+			writeResourceSelectorSettings(t, root, "", `    - kinds: ["Job"]
+      selector: `+tt.selector+`
+`)
+
+			result, err := Orchestrator{}.Build(context.Background(), BuildRequest{Path: root})
+			if err != nil {
+				t.Fatalf("Build() error = %v", err)
+			}
+			denied := false
+			for _, diag := range diagnostic.WithStableCodes(result.Diagnostics) {
+				if diag.Code == diagnostic.CodeProjectResourceDenied && strings.Contains(diag.Message, "demo-hook") {
+					denied = true
+				}
+			}
+			if denied != tt.wantDeny {
+				t.Fatalf("diagnostics = %#v, want a project denial for the hook %t", result.Diagnostics, tt.wantDeny)
+			}
+		})
+	}
+}
+
 // Argo CD v3.6.4 and later give a resource.exclusions drop and a
 // resource.selectors mismatch the same ExcludedResourceWarning condition
 // type (controller/state.go:809-827 at v3.6.7). drydock keeps them apart on
