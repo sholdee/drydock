@@ -2331,3 +2331,19 @@ func TestHelmRendererRejectsFileParameterEscapingRepoRoot(t *testing.T) {
 		t.Fatalf("Render() error = %v, want the repo-server's outside repository root error", err)
 	}
 }
+
+// Helm v4.3.3, the Helm of the Argo CD v3.6.7 image, refuses every
+// external $ref in values.schema.json (GHSA-93vf-7wpc-3qjq), so the chart
+// fails unless the source skips schema validation.
+func TestHelmRendererRefusesExternalSchemaRef(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "simple", "Chart.yaml"), "apiVersion: v2\nname: simple\nversion: 0.1.0\n")
+	writeFile(t, filepath.Join(root, "simple", "schema.json"), `{"type": "object"}`)
+	writeFile(t, filepath.Join(root, "simple", "values.schema.json"), `{"$ref": "file://`+filepath.ToSlash(filepath.Join(root, "simple", "schema.json"))+`"}`)
+	writeFile(t, filepath.Join(root, "simple", "templates", "configmap.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: demo\n")
+
+	_, _, err := (HelmRenderer{}).Render(context.Background(), ResolvedSource{RepoRoot: root, Path: "simple", Chart: "simple"}, RenderOptions{AppName: "demo"})
+	if err == nil || !strings.Contains(err.Error(), "external schema $ref resolution is not supported") {
+		t.Fatalf("Render() error = %v, want the external $ref refusal", err)
+	}
+}
