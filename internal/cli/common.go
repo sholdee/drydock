@@ -32,6 +32,7 @@ type commonFlags struct {
 	discoverManifest         []string
 	argocdNamespace          string
 	repoMaps                 []string
+	resolveGitSources        bool
 	offline                  bool
 	refreshCharts            bool
 	chartCacheMaxAge         time.Duration
@@ -141,6 +142,7 @@ func bindPathDiscoveryFlags(cmd *cobra.Command, flags *commonFlags) {
 	cmd.Flags().StringArrayVar(&flags.discoverIgnore, "discover-ignore", flags.discoverIgnore, "repository-relative glob excluded from discovery before decoding")
 	cmd.Flags().StringArrayVar(&flags.discoverManifest, "discover-manifest", flags.discoverManifest, "local Application/ApplicationSet YAML file outside the repository to add to discovery; a diff feeds the same file to both sides")
 	cmd.Flags().StringArrayVar(&flags.repoMaps, "repo-map", flags.repoMaps, "repository URL mapping in from=to form")
+	cmd.Flags().BoolVar(&flags.resolveGitSources, "resolve-git-sources", flags.resolveGitSources, "resolve Git paths by repository and revision, including during fleet discovery")
 	cmd.Flags().StringVar(&flags.argocdNamespace, "argocd-namespace", flags.argocdNamespace, "namespace where Argo CD runs; wins over argocd-cmd-params-cm, and skips Argo CD settings and AppProjects in other namespaces (default: the namespace that every argocd-cmd-params-cm names, else argocd)")
 }
 
@@ -406,6 +408,7 @@ func requestOptionsFromFlags(flags commonFlags, repoMaps []source.RepoMap) reque
 		ChartCacheDir:                  flags.chartCacheDir,
 		ChartCredentials:               flags.chartCredentials(),
 		RepoMaps:                       repoMaps,
+		ResolveGitSources:              flags.resolveGitSources,
 		GitCacheDir:                    flags.gitCacheDir,
 		RefreshGit:                     flags.refreshGit,
 		GitCredentials:                 flags.gitCredentials(),

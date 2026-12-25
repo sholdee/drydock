@@ -33,6 +33,7 @@ func TestOptionsBuildCopiesSharedFields(t *testing.T) {
 	assertDeepEqual(t, "ChartCredentials", request.ChartCredentials, chart.ChartCredentials{Username: "helm-user"})
 	assertDeepEqual(t, "RepoMaps", request.RepoMaps, []source.RepoMap{{URL: "https://example.test/repo.git", Path: "/repo"}})
 	assertDeepEqual(t, "GitCacheDir", request.GitCacheDir, "git-cache")
+	assertDeepEqual(t, "ResolveGitSources", request.ResolveGitSources, true)
 	assertDeepEqual(t, "RefreshGit", request.RefreshGit, true)
 	assertDeepEqual(t, "GitCredentials", request.GitCredentials, source.GitCredentials{Username: "git-user"})
 	assertDeepEqual(t, "RefreshRemoteResources", request.RefreshRemoteResources, true)
@@ -103,6 +104,7 @@ func TestOptionsDiffCopiesSharedFields(t *testing.T) {
 	assertDeepEqual(t, "ChartCredentials", request.ChartCredentials, chart.ChartCredentials{Username: "helm-user"})
 	assertDeepEqual(t, "RepoMaps", request.RepoMaps, []source.RepoMap{{URL: "https://example.test/repo.git", Path: "/repo"}})
 	assertDeepEqual(t, "GitCacheDir", request.GitCacheDir, "git-cache")
+	assertDeepEqual(t, "ResolveGitSources", request.ResolveGitSources, true)
 	assertDeepEqual(t, "RefreshGit", request.RefreshGit, true)
 	assertDeepEqual(t, "GitCredentials", request.GitCredentials, source.GitCredentials{Username: "git-user"})
 	assertDeepEqual(t, "RefreshRemoteResources", request.RefreshRemoteResources, true)
@@ -178,6 +180,7 @@ func fixtureOptions() Options {
 		ChartCredentials:             chart.ChartCredentials{Username: "helm-user"},
 		RepoMaps:                     []source.RepoMap{{URL: "https://example.test/repo.git", Path: "/repo"}},
 		GitCacheDir:                  "git-cache",
+		ResolveGitSources:            true,
 		RefreshGit:                   true,
 		GitCredentials:               source.GitCredentials{Username: "git-user"},
 		RefreshRemoteResources:       true,

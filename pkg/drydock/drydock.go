@@ -122,6 +122,11 @@ type Config struct {
 	ChartCredentials ChartCredentials
 	// RepoMaps map declared source repository URLs to local checkout paths.
 	RepoMaps []RepoMap
+	// ResolveGitSources uses the declared repository and revision even when
+	// a source path exists locally. Explicit RepoMaps and references tracking
+	// the local checkout still resolve locally. Fleet discovery may fetch
+	// external Git sources to find rendered Applications.
+	ResolveGitSources bool
 	// Deprecated: Git, chart, and remote resource acquisition are enabled by
 	// default. Set Offline to true to disable network acquisition. Offline is
 	// authoritative when both fields are set.
@@ -369,6 +374,7 @@ func (client *Client) requestOptions() requestopts.Options {
 		ChartCacheDir:                  client.config.ChartCacheDir,
 		ChartCredentials:               chartCredentialsToInternal(client.config.ChartCredentials),
 		RepoMaps:                       repoMapsToInternal(client.config.RepoMaps),
+		ResolveGitSources:              client.config.ResolveGitSources,
 		GitCacheDir:                    client.config.GitCacheDir,
 		RefreshGit:                     client.config.RefreshGit,
 		GitCredentials:                 gitCredentialsToInternal(client.config.GitCredentials),

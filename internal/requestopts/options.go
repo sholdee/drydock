@@ -44,6 +44,7 @@ type Options struct {
 	ChartCacheDir                  string
 	ChartCredentials               chart.ChartCredentials
 	RepoMaps                       []source.RepoMap
+	ResolveGitSources              bool
 	GitCacheDir                    string
 	RefreshGit                     bool
 	GitCredentials                 source.GitCredentials
@@ -151,6 +152,7 @@ func (options Options) acquisitionOptions() app.AcquisitionOptions {
 		ChartCacheDir:                options.ChartCacheDir,
 		ChartCredentials:             options.ChartCredentials,
 		RepoMaps:                     append([]source.RepoMap(nil), options.RepoMaps...),
+		ResolveGitSources:            options.ResolveGitSources,
 		GitCacheDir:                  options.GitCacheDir,
 		RefreshGit:                   options.RefreshGit,
 		GitCredentials:               options.GitCredentials,
