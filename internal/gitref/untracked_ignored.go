@@ -257,7 +257,11 @@ func gitCLIIgnoredSet(ctx context.Context, top string) (*gitIgnoredSet, bool) {
 
 // runGitCLI runs git in dir with the clean environment of gitCLIEnv,
 // without the fsmonitor hook, and within gitCLITimeout. It reports false
-// when git is not on PATH or the call fails.
+// when git is not on PATH or the call fails. safe.bareRepository=explicit
+// stops Git from using a committed directory laid out as a bare repository
+// as the Git directory of dir, with its committed config and index, as Argo
+// CD v3.6.7 does for its own Git commands (GHSA-32j2-vqvw-hj3m). Git then
+// fails, and the caller falls back to go-git, which looks only for .git.
 func runGitCLI(ctx context.Context, dir string, args ...string) ([]byte, bool) {
 	gitBin, err := exec.LookPath("git")
 	if err != nil {
@@ -265,7 +269,7 @@ func runGitCLI(ctx context.Context, dir string, args ...string) ([]byte, bool) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitCLITimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, gitBin, append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, gitBin, append([]string{"-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "-C", dir}, args...)...)
 	cmd.Env = gitCLIEnv()
 	cmd.WaitDelay = time.Second
 	var stdout bytes.Buffer

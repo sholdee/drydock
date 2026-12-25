@@ -75,6 +75,16 @@ type expectedApplication struct {
 	DrydockWarnings []string `yaml:"drydockWarnings"`
 	// ComparisonError marks an Application whose comparison must fail.
 	ComparisonError *expectedComparisonError `yaml:"comparisonError"`
+	// ArgoCDConditions are conditions that the Argo CD Application must
+	// have.
+	ArgoCDConditions []expectedCondition `yaml:"argocdConditions"`
+}
+
+// expectedCondition is an Application condition of the given type whose
+// message contains Message.
+type expectedCondition struct {
+	Type    string `yaml:"type"`
+	Message string `yaml:"message"`
 }
 
 type expectedComparisonError struct {
@@ -399,8 +409,22 @@ func validateExpected(expected expectedFile) error {
 				return err
 			}
 		}
-		if app.ComparisonError != nil && (app.ComparisonError.ArgoCDMessage == "" || app.ComparisonError.DrydockMessage == "") {
-			return fmt.Errorf("expected Application %s comparisonError must set argocdMessage and drydockMessage", app.Name)
+		if err := app.validateChecks(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateChecks requires the messages of comparisonError and of each
+// argocdConditions entry.
+func (app expectedApplication) validateChecks() error {
+	if app.ComparisonError != nil && (app.ComparisonError.ArgoCDMessage == "" || app.ComparisonError.DrydockMessage == "") {
+		return fmt.Errorf("expected Application %s comparisonError must set argocdMessage and drydockMessage", app.Name)
+	}
+	for _, condition := range app.ArgoCDConditions {
+		if condition.Type == "" || condition.Message == "" {
+			return fmt.Errorf("expected Application %s argocdConditions entry must set type and message", app.Name)
 		}
 	}
 	return nil
@@ -455,6 +479,7 @@ func evaluateArgoCD(app expectedApplication, targetRevision, dir string) []strin
 	if app.ComparisonError != nil {
 		failures = append(failures, evaluateComparisonError(app, status.Status.Conditions)...)
 	}
+	failures = append(failures, evaluateConditions(app, status.Status.Conditions)...)
 	if got, want := status.Status.Sync.Status, app.applicationStatus(); got != want {
 		failures = append(failures, fmt.Sprintf("Argo CD Application sync status is %q, want %q", got, want))
 	}
@@ -493,6 +518,25 @@ func evaluateComparisonError(app expectedApplication, conditions []appCondition)
 		return []string{fmt.Sprintf("Argo CD has no %s condition, want one containing %q", comparisonErrorType, app.ComparisonError.ArgoCDMessage)}
 	}
 	return []string{fmt.Sprintf("Argo CD %s condition %q does not contain %q", comparisonErrorType, strings.Join(messages, " | "), app.ComparisonError.ArgoCDMessage)}
+}
+
+// evaluateConditions requires each argocdConditions entry of the
+// Application.
+func evaluateConditions(app expectedApplication, conditions []appCondition) []string {
+	var failures []string
+	for _, want := range app.ArgoCDConditions {
+		found := false
+		for _, condition := range conditions {
+			if condition.Type == want.Type && strings.Contains(condition.Message, want.Message) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			failures = append(failures, fmt.Sprintf("Argo CD has no %s condition containing %q", want.Type, want.Message))
+		}
+	}
+	return failures
 }
 
 // evaluateDrydockFailure checks the separate drydock diff of a

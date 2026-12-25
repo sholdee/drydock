@@ -28,7 +28,7 @@ func TestLoadHelmIndexSortsLikeHelm(t *testing.T) {
 		for _, version := range versions {
 			fmt.Fprintf(&index, "    - name: demo\n      version: %q\n      urls: [demo-%s.tgz]\n", version, version)
 		}
-		loaded, err := loadHelmIndex([]byte(index.String()))
+		loaded, err := loadHelmIndex([]byte(index.String()), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,14 +115,14 @@ entries:
     - {version: 1.0.0, urls: [b.tgz]}
     - {name: demo, version: 1.1.0, type: plugin, urls: [c.tgz]}
     - {name: demo, version: 1.2.0, urls: [d.tgz]}
-`))
+`), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := loaded["demo"]; len(got) != 1 || got[0].Version != "1.2.0" {
 		t.Fatalf("entries = %#v, want only 1.2.0", got)
 	}
-	if _, err := loadHelmIndex([]byte("entries: {}\n")); err == nil || err.Error() != "no API version specified" {
+	if _, err := loadHelmIndex([]byte("entries: {}\n"), ""); err == nil || err.Error() != "no API version specified" {
 		t.Fatalf("loadHelmIndex() error = %v, want helm's no API version error", err)
 	}
 }
@@ -176,15 +176,15 @@ entries:
       tillerVersion: ">=2.0.0"
       url: demo-1.2.0.tgz
 `
-	if loaded, err := loadHelmIndex([]byte(known)); err != nil || len(loaded["demo"]) != 1 {
+	if loaded, err := loadHelmIndex([]byte(known), ""); err != nil || len(loaded["demo"]) != 1 {
 		t.Fatalf("loadHelmIndex(known fields) = %v, %v, want one entry", loaded, err)
 	}
 	unknown := strings.Replace(known, "      digest: abc\n", "      digest: abc\n      mirror: yes\n", 1)
-	if _, err := loadHelmIndex([]byte(unknown)); err == nil || !strings.Contains(err.Error(), `unknown field "mirror"`) {
+	if _, err := loadHelmIndex([]byte(unknown), ""); err == nil || !strings.Contains(err.Error(), `unknown field "mirror"`) {
 		t.Fatalf("loadHelmIndex(unknown field) error = %v, want helm's strict decode error", err)
 	}
 	jsonIndex := `{"apiVersion":"v1","entries":{"demo":[{"name":"demo","version":"1.2.0","urls":["a.tgz"],"mirror":"yes"}]}}`
-	if loaded, err := loadHelmIndex([]byte(jsonIndex)); err != nil || len(loaded["demo"]) != 1 {
+	if loaded, err := loadHelmIndex([]byte(jsonIndex), ""); err != nil || len(loaded["demo"]) != 1 {
 		t.Fatalf("loadHelmIndex(JSON) = %v, %v, want one entry", loaded, err)
 	}
 }

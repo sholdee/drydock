@@ -18,8 +18,9 @@ var coreExcludedResourceRules = []config.ResourceFilterRule{
 type SettingsResourceFilter struct {
 	Exclusions []config.ResourceFilterRule
 	Inclusions []config.ResourceFilterRule
-	// Selectors are the argocd-cm resource.selectors rules. They never drop
-	// a resource: Argo CD only narrows its list/watch calls with them.
+	// Selectors are the argocd-cm resource.selectors rules. Drop ignores
+	// them; SelectorMismatch reports a target that Argo CD v3.6.4 and later
+	// exclude because its labels do not match.
 	Selectors []config.ResourceFilterRule
 }
 
@@ -191,15 +192,50 @@ func (f SettingsResourceFilter) LabelSelector(id Identity, cluster string) strin
 }
 
 // SelectorMismatch reports the applicable resource.selectors selector when
-// obj's labels do not match it. Argo CD keeps such a desired object managed
-// but never watches it (controller/state.go CompareAppState at v3.6.1), so
-// it stays OutOfSync. A selector that does not parse reports no mismatch,
+// obj's labels do not match it. Argo CD never watches such a desired object,
+// so it removes it from the target state (controller/state.go
+// CompareAppState at v3.6.7, #31038). A selector that does not parse reports no mismatch,
 // as upstream: settings loading has already rejected it.
 func (f SettingsResourceFilter) SelectorMismatch(obj *unstructured.Unstructured, cluster string) (string, bool) {
 	if obj == nil {
 		return "", false
 	}
 	selectorText := f.LabelSelector(IdentityOf(obj), cluster)
+	if selectorText == "" {
+		return "", false
+	}
+	selector, err := labels.Parse(selectorText)
+	if err != nil || selector.Matches(labels.Set(obj.GetLabels())) {
+		return "", false
+	}
+	return selectorText, true
+}
+
+// SelectorMismatchUnresolved is SelectorMismatch for a destination whose
+// server is unknown offline (project.DestinationNameUndeclared). Argo CD
+// ANDs the selectors of every rule that matches the group, kind, and
+// server, so a rule that matches only some servers can only add conditions.
+// It therefore reports a mismatch only when obj fails the selectors of the
+// rules that match every possible server, the way DropUnresolved treats
+// resource.exclusions. When the answer depends on the server, it reports
+// none, so a guess never removes a resource from the output. The reported
+// selector holds only the rules that match every server.
+func (f SettingsResourceFilter) SelectorMismatchUnresolved(obj *unstructured.Unstructured) (string, bool) {
+	if obj == nil {
+		return "", false
+	}
+	id := IdentityOf(obj)
+	selectors := make([]string, 0)
+	for _, rule := range f.Selectors {
+		selector := strings.TrimSpace(rule.Selector)
+		if selector == "" || !resourceRuleMatchesGroup(rule, id.Group) || !resourceRuleMatchesKind(rule, id.Kind) {
+			continue
+		}
+		if ruleMatchesUnknownCluster(rule) == tristateTrue {
+			selectors = append(selectors, selector)
+		}
+	}
+	selectorText := strings.Join(selectors, ",")
 	if selectorText == "" {
 		return "", false
 	}

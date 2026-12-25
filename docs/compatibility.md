@@ -637,7 +637,8 @@ Supported:
   `drydock diff`, and `--strict` fails on the warning. Invalid `matchExpressions` operators, Applications selected by several
   steps, invalid `maxUpdate` values, and steps that match no generated
   Application warn as `appset.invalid-rollout-config`, and the Applications
-  still generate. If the step list is not empty, the Argo CD controller sets
+  still generate. A `maxUpdate` that scales to a negative number is invalid
+  (v3.6.6, #31558). If the step list is not empty, the Argo CD controller sets
   `spec.syncPolicy.automated.enabled: false` on each generated Application
   with an automated sync policy. drydock does the same. drydock does not
   model the sync operations that the controller then starts. `--strict`
@@ -2616,6 +2617,20 @@ Supported:
   `override`, or `replace`. The Helm release name checks above apply too.
   Earlier drydock releases used the chart name and an empty namespace, and
   checked each entry only when it rendered it.
+- The helm wrapper that Argo CD v3.6.7 runs ahead of Helm for `kustomize
+  build` (`util/kustomize/helmwrapper.go`, GHSA-43vj-mr2c-f2gw). Right
+  before `helm template` runs for a `helmCharts` entry, it refuses a
+  `--post-renderer` or `--post-renderer-args` flag anywhere in the
+  `helm template` arguments. Such a flag can come from `namespace`,
+  `kubeVersion`, or `apiVersions`. The namespace is the one kustomize
+  passes to helm, so an entry with no `namespace` inherits the
+  kustomization `namespace` and is checked too. It then refuses a
+  `releaseName` that has a character other than `a-z`, `0-9`, `.`, or `-`.
+  Helm rejects those names too, but only after it loads the chart, so a
+  chart error no longer comes first. drydock reports the wrapper's error
+  text. drydock never runs a post-renderer. The wrapper also checks the
+  `helm pull` call of kustomize. drydock fetches the chart itself there, so
+  a post-renderer flag in `repo` or `version` fails with other text.
 - Kustomize `helmCharts` `kubeVersion` and `apiVersions` as kustomize reads
   them (`HelmChartInflationGenerator.go:58-70` at kustomize/api v0.21.3).
   The `apiVersions` of an entry replace the `--helm-api-versions` values
@@ -3524,20 +3539,30 @@ Supported:
 - `argocd-cm` `resource.selectors` (Argo CD v3.6.1), decoded as Argo CD
   decodes it. An unparsable list or label selector is a
   `settings.resource-selector-invalid` error, because Argo CD fails settings
-  loading on it. Selectors never drop resources: Argo CD only narrows its
-  list/watch calls with them. A rendered resource or hook that survives the
-  resource exclusions and inclusions, but whose labels (after tracking
-  metadata) do not match the ANDed selectors for its group, kind, and
-  cluster, stays in render and diff output with a
-  `settings.resource-selector-mismatch` warning carrying Argo CD's
-  `ExcludedResourceWarning` text: Argo CD will not watch it, so it stays
-  OutOfSync. `--strict` promotes the warning. Cluster globs match the
+  loading on it. A rendered resource or hook that survives the resource
+  exclusions and inclusions, but whose labels (after tracking metadata) do
+  not match the ANDed selectors for its group, kind, and cluster, is
+  excluded, as in Argo CD v3.6.4 and later (#31038). Argo CD does not watch
+  such a resource, so it removes it from the target state: it does not apply
+  it, prune it, or check it against the AppProject. drydock drops it from
+  render and diff output and reports a `settings.resource-selector-mismatch`
+  warning that carries Argo CD's `ExcludedResourceWarning` text. Argo CD
+  v3.6.3 and earlier kept the resource and showed it as OutOfSync.
+  `--strict` promotes the warning. Cluster globs match the
   resolved destination server, as in Argo CD: a destination name resolves
   through the cluster Secrets, and the implicit `in-cluster` name resolves to
-  `https://kubernetes.default.svc`. When a name cannot be resolved offline
-  (unknown or ambiguous), or the destination is the in-cluster cluster that
+  `https://kubernetes.default.svc`. A name that no cluster Secret in the
+  repository declares can still resolve through a Secret that exists only
+  in the live cluster, so drydock treats its server as unknown. Argo CD
+  ANDs every matching selector, so drydock excludes the resource only when
+  the rules that match every server already reject it, as it does for
+  resource exclusions. When the answer depends on the server, drydock keeps
+  the resource and reports no selector warning. When a name is ambiguous,
+  when the destination sets both a name and a server, or when the
+  destination is the in-cluster cluster that
   `cluster.inClusterEnabled: "false"` disables, Argo CD fails the comparison
-  before it reads selectors, and no selector warning is reported.
+  before it reads selectors. drydock then applies no selector and reports no
+  selector warning.
 
 ### AppProject Field Semantics
 
@@ -3549,7 +3574,7 @@ after the selected project diagnostic mode is applied.
 | Field | Upstream owner | drydock status | Current diagnostic | Offline input and next phase |
 | --- | --- | --- | --- | --- |
 | `spec.sourceRepos` | `types.go`, `IsSourcePermitted`, Argo repo metadata merge | Supported | `project` warning for denied sources; `repository` warning for mismatched repository Secret project metadata | Application sources plus redacted repository metadata; parity fixtures present, future gaps Phase 3 |
-| `spec.destinations` | `app_project_types.go`, `IsDestinationPermitted`, `isDestinationMatched` | Supported with named-cluster metadata caveats | `project` warning for denied destinations; deferred `project` warning when the decision depends on an unresolved cluster's server (name-only destination) or name (server-only destination) | Application destination plus redacted cluster metadata. A name or server deny entry denies only when its namespace also matches (v3.6.1, #28854). A deny entry that matches the cluster name or server then denies even when the other identifier of the same entry matches (v3.6.2, #30884). A cluster Secret can have no `name` field, and Argo CD applies a name deny entry to a cluster name only when the cluster has one. So for a server-only destination with no cluster Secret, a name deny entry in an entry that matches the server defers. drydock assumes that an unseen cluster has a name when it reports a permit. A server-only `https://kubernetes.default.svc` or name-only `in-cluster` destination with no cluster Secret is the built-in `in-cluster` cluster. With `cluster.inClusterEnabled` `"false"`, a destination at that address, directly or through a cluster Secret name, is denied whatever the project permits (util/db `GetCluster`). Other unresolved destinations are evaluated in three-valued logic: drydock denies or permits only when every cluster the unknown name or server could be, scoped to the project or not, gives the same answer, and otherwise defers. Because an unseen project-scoped cluster adds an implicit destination for its server, only a matching deny entry denies an unresolved destination. Parity fixtures resolve clusters as Argo CD does |
+| `spec.destinations` | `app_project_types.go`, `IsDestinationPermitted`, `isDestinationMatched` | Supported with named-cluster metadata caveats | `project` warning for denied destinations; deferred `project` warning when the decision depends on an unresolved cluster's server (name-only destination) or name (server-only destination) | Application destination plus redacted cluster metadata. A name or server deny entry denies only when its namespace also matches (v3.6.1, #28854). A deny entry that matches the cluster name or server then denies even when the other identifier of the same entry matches (v3.6.2, #30884). A namespace deny entry denies when the entry's server or name matches the cluster (v3.6.6, #31523); before, only the server counted. A cluster Secret can have no `name` field, and Argo CD applies a name deny entry to a cluster name only when the cluster has one. So for a server-only destination with no cluster Secret, a name deny entry in an entry that matches the server defers, and so does a namespace deny entry that matches only by name. drydock assumes that an unseen cluster has a name when it reports a permit. A server-only `https://kubernetes.default.svc` or name-only `in-cluster` destination with no cluster Secret is the built-in `in-cluster` cluster. With `cluster.inClusterEnabled` `"false"`, a destination at that address, directly or through a cluster Secret name, is denied whatever the project permits (util/db `GetCluster`). Other unresolved destinations are evaluated in three-valued logic: drydock denies or permits only when every cluster the unknown name or server could be, scoped to the project or not, gives the same answer, and otherwise defers. Because an unseen project-scoped cluster adds an implicit destination for its server, only a matching deny entry denies an unresolved destination. Parity fixtures resolve clusters as Argo CD does |
 | Implicit project-scoped cluster destinations | `util/argo` `GetAppProjectByName` | Supported | Same as `spec.destinations`; deny entries still win | A cluster Secret with `project: <name>` adds `{server, namespace: "*"}`, or one destination per `namespaces` value, to that AppProject, for Application destinations and rendered-resource namespaces alike |
 | argocd-cm `globalProjects` | `util/argo` `GetAppVirtualProject`, `GetGlobalProjects` | Unsupported | None | Global project settings are not parsed and their policy is not merged into matching AppProjects |
 | `spec.description` | `types.go` | Metadata-only | None | Decoded as typed metadata |

@@ -35,6 +35,10 @@ cases:
     namespace: argocd
     argocdCondition: destination
     drydockDiagnosticCode: project.destination-denied
+  - name: project-policy-destination-deny-namespace-by-name
+    namespace: argocd
+    argocdCondition: destination
+    drydockDiagnosticCode: project.destination-denied
   - name: project-policy-destination-deny-other-allowed
     namespace: argocd
     argocdCondition: none

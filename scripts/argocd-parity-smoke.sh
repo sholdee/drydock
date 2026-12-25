@@ -517,6 +517,7 @@ APPLICATIONS=(
   parity-rolling-sync-duplicate-dev
   parity-rolling-sync-empty-step-dev
   parity-rolling-sync-max-update-dev
+  parity-rolling-sync-negative-max-update-dev
   # ARGOCD_APP_REVISION, _SHORT and _SHORT_8 (see APP_REVISION_GIT_APPLICATIONS).
   parity-app-revision-helm
   parity-app-revision-kustomize
@@ -656,6 +657,7 @@ ROLLING_SYNC_CONDITIONS=(
   "parity-rolling-sync-duplicate|InvalidRolloutConfig|True|ApplicationSetInvalidRolloutConfig|Application 'parity-rolling-sync-duplicate-dev' is selected by multiple steps: (1-2)|appset.invalid-rollout-config"
   "parity-rolling-sync-empty-step|InvalidRolloutConfig|True|ApplicationSetInvalidRolloutConfig|Steps [2] have no applications matching their criteria|appset.invalid-rollout-config"
   "parity-rolling-sync-max-update|InvalidRolloutConfig|True|ApplicationSetInvalidRolloutConfig|Step 1 has an invalid maxUpdate value: 1|appset.invalid-rollout-config"
+  "parity-rolling-sync-negative-max-update|InvalidRolloutConfig|True|ApplicationSetInvalidRolloutConfig|Step 1 has an invalid maxUpdate value: -1|appset.invalid-rollout-config"
   "parity-rolling-sync-no-steps|ErrorOccurred|True|ApplicationSetRolloutError|No steps defined for rollout|appset.rollout-no-steps"
 )
 
@@ -712,6 +714,7 @@ PROJECT_POLICY_CASES=(
   "argocd|project-policy-destination-deny-server-wins|destination"
   "argocd|project-policy-destination-deny-listed-first|destination"
   "argocd|project-policy-destination-deny-namespace-wins|destination"
+  "argocd|project-policy-destination-deny-namespace-by-name|destination"
   "argocd|project-policy-destination-deny-other-allowed|none"
   "argocd|project-policy-destination-name-in-cluster|none"
   "argocd|project-policy-destination-server-in-cluster-name-policy|none"

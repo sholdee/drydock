@@ -14,6 +14,8 @@
 # removes, so it proves that the rule does not hide too much.
 #
 # drydockWarnings are texts that the stderr of the drydock diff must contain.
+# argocdConditions are conditions that the Argo CD Application must have: a
+# condition of that type whose message contains the text.
 # An Application with comparisonError has a rule that Argo CD cannot build.
 # Argo CD must report a ComparisonError condition that contains argocdMessage,
 # with every resource Unknown. A separate `drydock diff app` of it must fail
@@ -147,6 +149,22 @@ applications:
         status: Synced
       - kind: ConfigMap
         name: rule-removed
+        status: OutOfSync
+  # The argocd-cm resource.selectors rule does not match selector-excluded.
+  # Argo CD v3.6.4 and later remove it from the target state (#31038): they
+  # never apply it, do not list it, and report an ExcludedResourceWarning
+  # condition. drydock drops it from the diff and the render, and warns. The
+  # ConfigMap changes at live-diff-b, so a side that kept it would report a
+  # resource that this file does not list.
+  - name: parity-live-diff-selector
+    argocdConditions:
+      - type: ExcludedResourceWarning
+        message: 'Resource /ConfigMap selector-excluded does not match the resource selector "parity.drydock.dev/selector-excluded!=true" in the settings and is excluded'
+    drydockWarnings:
+      - 'settings.resource-selector-mismatch: Application argocd/parity-live-diff-selector: Resource /ConfigMap selector-excluded does not match the resource selector "parity.drydock.dev/selector-excluded!=true" in the settings and is excluded'
+    resources:
+      - kind: ConfigMap
+        name: selector-kept
         status: OutOfSync
   # A jq expression that does not parse fails the comparison, although no
   # resource matches the rule. Argo CD builds every jq patch first.

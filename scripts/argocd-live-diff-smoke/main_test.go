@@ -22,6 +22,9 @@ applications:
     drydockWarnings:
       - "diff.ignore-pointer-invalid: Application argocd/parity-live-diff-application:"
   - name: parity-live-diff-annotation
+    argocdConditions:
+      - type: ExcludedResourceWarning
+        message: Resource /ConfigMap excluded does not match
     resources:
       - kind: ConfigMap
         name: pointer-ignored
@@ -132,7 +135,8 @@ func (fixture testFixture) writePassingCases(t *testing.T) {
 	fixture.writeApplication(t, "parity-live-diff-application", "live-diff-b", statusOutOfSync,
 		resourceStatus("", "ConfigMap", "pointer-ignored", statusSynced),
 		resourceStatus("apps", "Deployment", "jq-other", statusOutOfSync))
-	fixture.writeApplication(t, "parity-live-diff-annotation", "live-diff-b", statusSynced,
+	fixture.writeApplicationWithConditions(t, "parity-live-diff-annotation", "live-diff-b", statusSynced,
+		[]appCondition{{Type: "ExcludedResourceWarning", Message: `Resource /ConfigMap excluded does not match the resource selector "a!=b" in the settings and is excluded`}},
 		resourceStatus("", "ConfigMap", "pointer-ignored", statusSynced))
 	fixture.writeDrydock(t, drydockChange("parity-live-diff-application", "apps", "Deployment", "jq-other", "modified"))
 	writeFile(t, fixture.stderr, "warning diff.ignore-pointer-invalid: Application argocd/parity-live-diff-application: spec.ignoreDifferences jsonPointer \"data/kept\" is not a valid JSON pointer\n")
@@ -321,6 +325,15 @@ func TestCompareFailures(t *testing.T) {
 			want: "Argo CD has no ComparisonError condition",
 		},
 		{
+			name: "Argo CD misses a condition",
+			mutate: func(t *testing.T, fixture testFixture) {
+				fixture.writeApplicationWithConditions(t, "parity-live-diff-annotation", "live-diff-b", statusSynced,
+					[]appCondition{{Type: "ExcludedResourceWarning", Message: "Resource /ConfigMap other does not match"}},
+					resourceStatus("", "ConfigMap", "pointer-ignored", statusSynced))
+			},
+			want: `Argo CD has no ExcludedResourceWarning condition containing "Resource /ConfigMap excluded does not match"`,
+		},
+		{
 			name: "Argo CD capture is missing",
 			mutate: func(t *testing.T, fixture testFixture) {
 				if err := os.Remove(filepath.Join(fixture.appDir, "parity-live-diff-annotation.json")); err != nil {
@@ -384,6 +397,11 @@ func TestReadExpectedRejectsInvalidFiles(t *testing.T) {
 			name:     "comparisonError without messages",
 			expected: "targetRevision: b\napplications:\n  - name: a\n    comparisonError: {argocdMessage: x}\n    resources: [{kind: ConfigMap, name: c, status: Unknown}]\n",
 			want:     "must set argocdMessage and drydockMessage",
+		},
+		{
+			name:     "argocdConditions entry without message",
+			expected: "targetRevision: b\napplications:\n  - name: a\n    argocdConditions: [{type: ExcludedResourceWarning}]\n    resources: [{kind: ConfigMap, name: c, status: Synced}]\n",
+			want:     "argocdConditions entry must set type and message",
 		},
 	}
 	for _, tt := range tests {

@@ -198,6 +198,12 @@ func TestArgoCDParityFixtureRollingSync(t *testing.T) {
 			firstMessage: "Step 1 has an invalid maxUpdate value: 1",
 		},
 		{
+			file:         "rolling-sync-negative-max-update.yaml",
+			names:        []string{"parity-rolling-sync-negative-max-update-dev"},
+			codes:        []string{diagnostic.CodeAppSetInvalidRolloutConfig},
+			firstMessage: "Step 1 has an invalid maxUpdate value: -1",
+		},
+		{
 			file:         "rolling-sync-no-steps.yaml",
 			codes:        []string{"appset.rollout-no-steps"},
 			firstMessage: "No steps defined for rollout",

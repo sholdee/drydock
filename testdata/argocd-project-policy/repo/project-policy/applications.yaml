@@ -154,6 +154,23 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
+  name: project-policy-destination-deny-namespace-by-name
+  namespace: argocd
+spec:
+  project: project-policy-destination-deny-namespace-by-name
+  source:
+    repoURL: git://argocd-parity-git.argocd-parity.svc.cluster.local/repo.git
+    targetRevision: HEAD
+    path: project-policy/workloads/destination-deny-namespace-by-name
+    directory:
+      recurse: true
+  destination:
+    name: in-cluster
+    namespace: project-policy-workloads
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
   name: project-policy-destination-deny-other-allowed
   namespace: argocd
 spec:
