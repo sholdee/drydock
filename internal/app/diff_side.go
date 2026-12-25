@@ -331,8 +331,8 @@ func changedOnlyApplications(ctx context.Context, request DiffRequest, leftBuild
 	// Each side owns the selection-only inputs of its own tree, so a base
 	// file added or deleted by the change is owned by the side that has it.
 	// Each side's self-repo facts decide which $ref roots are local.
-	leftSide := withSelectionOnlyPathsIn(ctx, leftBuildRequest.Path, leftBuildRequest.RepoMaps, leftBuildRequest.selfRepo, sourceTypeGatesFromSettings(leftList.Settings), leftList.Settings.ControllerNamespace(""), leftList.ApplicationInputs)
-	rightSide := withSelectionOnlyPathsIn(ctx, rightBuildRequest.Path, rightBuildRequest.RepoMaps, rightBuildRequest.selfRepo, sourceTypeGatesFromSettings(rightList.Settings), rightList.Settings.ControllerNamespace(""), rightList.ApplicationInputs)
+	leftSide := withSelectionOnlyPathsIn(ctx, leftBuildRequest, sourceTypeGatesFromSettings(leftList.Settings), leftList.Settings.ControllerNamespace(""), leftList.ApplicationInputs)
+	rightSide := withSelectionOnlyPathsIn(ctx, rightBuildRequest, sourceTypeGatesFromSettings(rightList.Settings), rightList.Settings.ControllerNamespace(""), rightList.ApplicationInputs)
 	leftSelected, rightSelected, unowned := selectChangedDiffSides(leftSide, rightSide, changedPaths, projectNames)
 	var scanDiags []diagnostic.Diagnostic
 	var unscanned []string

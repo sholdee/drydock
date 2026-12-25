@@ -44,6 +44,7 @@ type AcquisitionOptions struct {
 	ChartCacheDir                string
 	ChartCredentials             chart.ChartCredentials
 	RepoMaps                     []sourcepkg.RepoMap
+	ResolveGitSources            bool
 	GitCacheDir                  string
 	RefreshGit                   bool
 	GitCredentials               sourcepkg.GitCredentials

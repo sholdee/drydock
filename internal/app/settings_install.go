@@ -71,6 +71,7 @@ func settingsInstallProbe(root string, request BuildRequest, controllerNamespace
 	provider := localProvider{
 		repoRoot:            root,
 		sourceResolver:      sourcepkg.NewResolver(sourcepkg.Options{RepoMaps: request.RepoMaps, Offline: request.Offline}),
+		resolveGitSources:   request.ResolveGitSources,
 		controllerNamespace: controllerNamespace,
 	}
 	if matcher := newSelfRepoMatcher(request.selfRepo); len(matcher.urlKeys) > 0 {

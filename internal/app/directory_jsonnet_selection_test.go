@@ -17,7 +17,7 @@ func TestWithSelectionOnlyPathsJsonnetCodeUsesTheControllerNamespace(t *testing.
 	root := t.TempDir()
 	application := writeJsonnetCodeImportRepo(t, root, "one")
 	writeTestFile(t, filepath.Join(root, "shared", "argocd_demo.libsonnet"), "{ value: 'named' }\n")
-	side := withSelectionOnlyPathsIn(context.Background(), root, nil, selfRepoRefs{}, sourceTypeGates{}, "ops", []ApplicationSelectionInput{{Application: application}})
+	side := withSelectionOnlyPathsIn(context.Background(), BuildRequest{Path: root}, sourceTypeGates{}, "ops", []ApplicationSelectionInput{{Application: application}})
 	if selected, _ := SelectChangedApplicationInputs(side.inputs, []string{"shared/argocd_demo.libsonnet"}); len(selected) != 1 {
 		t.Fatalf("change to shared/argocd_demo.libsonnet selected %d Applications, want the Jsonnet source (paths %v)", len(selected), side.inputs[0].Paths)
 	}
