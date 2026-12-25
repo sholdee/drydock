@@ -141,8 +141,9 @@ By default the action:
   manifest differences are found;
 - writes sticky PR comments for trusted same-repository pull requests.
 
-Image diff reporting does not run image pull verification. It compares rendered
-image references rather than pulling images.
+By default, image diff reporting compares rendered image references and does
+not contact image registries. Set `check-images: "true"` to make sure that each
+added image exists in its registry. See [Image Checks](#image-checks).
 
 ## Reporting And Gating
 
@@ -154,6 +155,16 @@ gate, set `strict`, `strict-changed-only`, `fail-on-diff`, and optionally
 Use `run-test`, `run-diff`, and `run-image-diff` to disable individual default
 steps. `fail-on-render-error` controls whether render test failures fail the
 workflow when tests are enabled.
+
+When drydock reports a failure, the action fails in its last step. The comment
+and artifact steps run first, so the comments and artifacts of that run still
+post. The job summary has a Failed row, and the run log names the failure. The
+`failed` output is `true`.
+
+If a diff command fails before it produces a report, for example because of a
+render error, the action does not start a new comment for it. If that comment
+posts anyway, for example because `comment-empty` is `true`, it says that
+drydock could not produce the report and links to the workflow run log.
 
 `changed-only-include` and `changed-only-ignore` are optional
 newline-delimited globs passed to manifest and image diffs. They keep known
@@ -188,6 +199,42 @@ Run image diff markdown directly when building a custom workflow:
 ```bash
 drydock diff images --repo . --ref HEAD --ref-orig origin/main -o markdown
 ```
+
+## Image Checks
+
+Set `check-images: "true"` to make sure that each added image exists in its
+registry. The action passes `--check-images` to `drydock diff images`. drydock
+sends one manifest HEAD request for each added image in each run. When the
+image comment is on, the check runs as part of the comment, so the comment gets
+a Status column and shows the same results that decide the job.
+
+A missing image (HTTP 404) or an invalid image reference fails the action. The
+comments and artifacts post first. A denied answer (HTTP 401 or 403), a rate
+limit (HTTP 429), or a network error is a warning. The warning shows in the
+image comment, or in the run log when the image comment is off. If you set
+`strict: "true"`, these warnings also fail the action. For example, a Docker
+Hub rate limit then fails the job.
+
+The check needs network access, so you cannot use it with `offline: "true"`.
+It also needs `run-image-diff: "true"` and a drydock release that includes
+`--check-images`.
+
+For a private registry, log in to the registry in an earlier step. Then pass
+the Docker config file in `extra-image-diff-args`. The action does not expand
+shell variables in these arguments, so give an absolute path. On GitHub-hosted
+Linux runners, `docker login` writes the file below:
+
+```yaml
+- uses: sholdee/drydock/pr-action@main
+  with:
+    version: vX.Y.Z
+    check-images: "true"
+    extra-image-diff-args: |
+      --registry-config=/home/runner/.docker/config.json
+```
+
+drydock reads image registry credentials only from `--registry-config`. It
+never sends `--oci-username` or `--oci-password` to image registries.
 
 ## Authentication
 
@@ -507,7 +554,8 @@ extra-diff-args: |
 | `head-ref` | `HEAD` after checkout | Current Git ref for diff commands. |
 | `run-test` | `true` | Run `drydock test apps`. |
 | `run-diff` | `true` | Run `drydock diff apps`. |
-| `run-image-diff` | `true` | Run `drydock diff images` reporting. This does not run image pull verification. |
+| `run-image-diff` | `true` | Run `drydock diff images` reporting. This does not contact image registries unless `check-images` is `true`. |
+| `check-images` | `false` | Make sure that each added image exists in its registry. A missing image fails the action after the comments post. Needs `run-image-diff`. Cannot be used with `offline`. See [Image Checks](#image-checks). |
 
 ### Render And Diff Options
 
@@ -597,6 +645,8 @@ rotation audit rather than relying on drydock diff for this class of change.
 | `has-images` | Whether current-only image references were detected. |
 | `has-image-diff` | Whether any image reference difference was detected. |
 | `render-status` | Render test status: `passed`, `failed`, or `skipped`. |
+| `image-check-status` | Image check status: `off`, `passed`, `failed`, or `not-run`. `passed` means that no image failed the check, and warnings can still exist. `not-run` means that drydock failed before the check. |
+| `failed` | Whether drydock reported a failure. When it is `true`, the action fails in its last step. |
 | `diff-path` | Local path to the rendered manifest diff file. |
 | `diff-html-path` | Local path to the Full Rendered Diff View file. |
 | `images-path` | Local path to the current-only image references file. |

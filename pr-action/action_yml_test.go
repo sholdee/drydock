@@ -453,3 +453,51 @@ func TestActionCommentStepsPostThroughDrydockBinary(t *testing.T) {
 		}
 	}
 }
+
+func TestActionCheckImagesInputDeclaredAndWiredToRunStep(t *testing.T) {
+	actionYAML := loadActionYAML(t)
+
+	if !strings.Contains(actionYAML, "  check-images:\n") {
+		t.Fatalf("action.yml missing check-images input declaration")
+	}
+	runBlock := stepBlock(t, actionYAML, "Run drydock")
+	if !strings.Contains(runBlock, "DRYDOCK_INPUT_CHECK_IMAGES: ${{ inputs.check-images }}") {
+		t.Fatalf("Run step env block missing DRYDOCK_INPUT_CHECK_IMAGES wiring:\n%s", runBlock)
+	}
+	for _, output := range []string{
+		"value: ${{ steps.run.outputs.image-check-status }}",
+		"value: ${{ steps.run.outputs.failed }}",
+	} {
+		if !strings.Contains(actionYAML, output) {
+			t.Fatalf("action.yml missing output %q", output)
+		}
+	}
+}
+
+// run.sh records a drydock failure as the "failed" output and exits 0, so the
+// comment and upload steps still run. The job must then fail in a final step
+// that runs after every other step.
+func TestActionFailStepRunsLastAfterComments(t *testing.T) {
+	actionYAML := loadActionYAML(t)
+
+	failIdx := strings.Index(actionYAML, "- name: Fail on drydock errors\n")
+	if failIdx == -1 {
+		t.Fatalf("action.yml missing 'Fail on drydock errors' step")
+	}
+	if strings.Contains(actionYAML[failIdx+1:], "\n    - name: ") {
+		t.Fatalf("'Fail on drydock errors' must be the last step")
+	}
+	for _, step := range []string{"Comment rendered manifest diff", "Comment added images", "Upload added images", "Upload rendered manifest diff"} {
+		idx := strings.Index(actionYAML, "- name: "+step+"\n")
+		if idx == -1 || idx > failIdx {
+			t.Fatalf("step %q must come before the fail step", step)
+		}
+	}
+	failBlock := stepBlock(t, actionYAML, "Fail on drydock errors")
+	if !strings.Contains(failBlock, "if: ${{ always() && steps.run.outputs.failed == 'true' }}") {
+		t.Fatalf("fail step guard = %q, want always() and the run failed output", failBlock)
+	}
+	if !strings.Contains(failBlock, "exit 1") {
+		t.Fatalf("fail step must exit 1:\n%s", failBlock)
+	}
+}

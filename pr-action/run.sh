@@ -235,6 +235,29 @@ write_empty_images_comment() {
   } > "${comment_file}"
 }
 
+# A drydock command that fails with no stdout produced no report (a render
+# error, for example). When the comment posts anyway (comment-empty, or a
+# later run that fails after the gate found differences), post this note
+# instead of an empty-diff comment, so the sticky comment never says "no
+# differences" for a run that could not diff. A failure alone never starts a
+# new comment: pr comment cannot delete one, so a note on a PR that later
+# passes with no differences would stay forever.
+write_failed_comment() {
+  local comment_file="$1"
+  local title="$2"
+  {
+    echo "## ${title}"
+    echo
+    if [[ -n "${run_url}" ]]; then
+      echo "drydock could not produce this report. See the [workflow run log](${run_url}) for the errors."
+    else
+      echo "drydock could not produce this report. See the workflow run log for the errors."
+    fi
+  } > "${comment_file}"
+}
+
+check_images="${DRYDOCK_INPUT_CHECK_IMAGES:-false}"
+
 bool "${DRYDOCK_INPUT_RUN_TEST}" run-test
 bool "${DRYDOCK_INPUT_RUN_DIFF}" run-diff
 bool "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" run-image-diff
@@ -253,6 +276,7 @@ bool "${DRYDOCK_INPUT_FAIL_ON_IMAGE_DIFF}" fail-on-image-diff
 bool "${DRYDOCK_INPUT_COMMENT_EMPTY}" comment-empty
 bool "${DRYDOCK_INPUT_FORCE_OPEN_DETAILS}" force-open-details
 bool "${DRYDOCK_INPUT_UPLOAD_ARTIFACTS}" upload-artifacts
+bool "${check_images}" check-images
 positive_int "${DRYDOCK_INPUT_DIFF_MAX_BYTES}" diff-max-bytes
 optional_int "${DRYDOCK_INPUT_PARALLELISM}" parallelism
 optional_int "${DRYDOCK_INPUT_MAX_DISCOVERY_DEPTH}" max-discovery-depth
@@ -285,6 +309,29 @@ case "${DRYDOCK_INPUT_MARKDOWN_DIFF_STYLE}" in
     exit 1
     ;;
 esac
+if [[ "${check_images}" == "true" ]]; then
+  if [[ "${DRYDOCK_INPUT_OFFLINE}" == "true" ]]; then
+    echo "check-images needs registry access and cannot be used with offline." >&2
+    exit 1
+  fi
+  if [[ "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" != "true" ]]; then
+    echo "check-images needs run-image-diff to be true." >&2
+    exit 1
+  fi
+fi
+
+# Run the image check once per run. When the image comment is on, the check
+# runs in the comment's markdown run, so the comment and the status come from
+# the same registry answers. The image comment always runs when images were
+# added. Otherwise the check runs in the gate run.
+check_in_gate="false"
+check_in_comment="false"
+if [[ "${check_images}" == "true" ]]; then
+  case "${DRYDOCK_INPUT_COMMENT_MODE}" in
+    images | both) check_in_comment="true" ;;
+    *) check_in_gate="true" ;;
+  esac
+fi
 
 work_dir="${DRYDOCK_ACTION_WORK_DIR}"
 mkdir -p "${work_dir}"
@@ -387,6 +434,9 @@ has_diff="false"
 has_images="false"
 has_image_diff="false"
 image_diff_details_complete="false"
+image_check_status="off"
+diff_error="false"
+image_error="false"
 failed="false"
 
 if [[ "${DRYDOCK_INPUT_RUN_TEST}" == "true" ]]; then
@@ -422,6 +472,9 @@ if [[ "${DRYDOCK_INPUT_RUN_DIFF}" == "true" ]]; then
   append_bool_flag diff_args "${DRYDOCK_INPUT_FORCE_OPEN_DETAILS}" "--force-open-details"
   if ! capture_command "${diff_comment_path}" "${diff_stderr}" "${diff_args[@]}"; then
     failed="true"
+    if [[ ! -s "${diff_comment_path}" ]]; then
+      diff_error="true"
+    fi
   fi
   if [[ -s "${diff_path}" ]]; then
     has_diff="true"
@@ -443,6 +496,7 @@ if [[ "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" == "true" ]]; then
   image_args=("${drydock_bin}" diff images --repo "${repo}" --ref "${head_ref}" --ref-orig "${base_compare_ref}" "${diff_common_args[@]}")
   append_extra_lines image_args "${DRYDOCK_INPUT_EXTRA_IMAGE_DIFF_ARGS}"
   image_args+=(-o name)
+  append_bool_flag image_args "${check_in_gate}" "--check-images"
   if capture_command_quiet "${images_path}" "${images_stderr}" "${image_args[@]}"; then
     image_status=0
   else
@@ -468,6 +522,27 @@ if [[ "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" == "true" ]]; then
     if [[ -s "${images_stderr}" ]]; then
       cat "${images_stderr}" >&2
     fi
+    # A failed image check exits 2 but still prints the added images. No
+    # output means that drydock failed before it could diff.
+    if [[ ! -s "${images_path}" ]]; then
+      image_error="true"
+    fi
+  elif [[ "${check_in_gate}" == "true" && -s "${images_stderr}" ]]; then
+    # Show image check warnings (denied, unknown). Other diagnostics already
+    # print in the diff apps log.
+    grep -E '^(warning|error) image\.' "${images_stderr}" >&2 || true
+  fi
+  if [[ "${check_images}" == "true" ]]; then
+    case "${image_status}" in
+      0 | 1) image_check_status="passed" ;;
+      *)
+        if [[ "${image_error}" == "true" ]]; then
+          image_check_status="not-run"
+        else
+          image_check_status="failed"
+        fi
+        ;;
+    esac
   fi
   case "${image_status}" in
     0) ;;
@@ -505,7 +580,9 @@ if [[ "${comment_mode}" == "images" || "${comment_mode}" == "both" ]]; then
 fi
 
 if [[ "${diff_comment}" == "true" ]]; then
-  if [[ ! -s "${diff_comment_path}" ]]; then
+  if [[ "${diff_error}" == "true" ]]; then
+    write_failed_comment "${diff_comment_path}" "drydock diff"
+  elif [[ ! -s "${diff_comment_path}" ]]; then
     {
       echo "## drydock diff"
       echo
@@ -518,7 +595,9 @@ if [[ "${diff_comment}" == "true" ]]; then
 fi
 
 if [[ "${images_comment}" == "true" ]]; then
-  if [[ "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" == "true" ]]; then
+  if [[ "${image_error}" == "true" ]]; then
+    write_failed_comment "${images_comment_path}" "drydock image diff"
+  elif [[ "${DRYDOCK_INPUT_RUN_IMAGE_DIFF}" == "true" ]]; then
     image_comment_args=("${drydock_bin}" diff images --repo "${repo}" --ref "${head_ref}" --ref-orig "${base_compare_ref}" "${diff_common_args[@]}")
     append_extra_lines image_comment_args "${DRYDOCK_INPUT_EXTRA_IMAGE_DIFF_ARGS}"
     image_comment_args+=(
@@ -527,6 +606,10 @@ if [[ "${images_comment}" == "true" ]]; then
       --exit-code=false
     )
     append_value_flag image_comment_args "${DRYDOCK_INPUT_MARKDOWN_DIAGNOSTICS}" "--markdown-diagnostics"
+    # With the check here, the comment shows the Status column and the
+    # diagnostic that names each missing image. A failed check exits 2 with
+    # the full comment on stdout.
+    append_bool_flag image_comment_args "${check_in_comment}" "--check-images"
     if ! capture_command_quiet "${images_comment_path}" "${images_comment_stderr}" "${image_comment_args[@]}"; then
       if grep -Eq 'unsupported output "markdown" for diff images|markdown output is not supported for diff images' "${images_comment_stderr}"; then
         if [[ "${image_diff_details_complete}" != "true" ]]; then
@@ -540,6 +623,15 @@ if [[ "${images_comment}" == "true" ]]; then
           cat "${images_comment_stderr}" >&2
         fi
         failed="true"
+        if [[ ! -s "${images_comment_path}" ]]; then
+          write_failed_comment "${images_comment_path}" "drydock image diff"
+          if [[ "${check_in_comment}" == "true" ]]; then
+            image_check_status="not-run"
+          fi
+        elif [[ "${check_in_comment}" == "true" ]]; then
+          image_check_status="failed"
+          echo "drydock image check failed. The image comment names each image that failed." >&2
+        fi
       fi
     fi
   else
@@ -563,6 +655,8 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "| Manifest diff | ${has_diff} |"
     echo "| Image additions | ${has_images} |"
     echo "| Any image diff | ${has_image_diff} |"
+    echo "| Image check | ${image_check_status} |"
+    echo "| Failed | ${failed} |"
     echo
     echo "- Diff artifact: ${DRYDOCK_DIFF_ARTIFACT_NAME}"
     echo "- Image artifact: ${DRYDOCK_IMAGE_ARTIFACT_NAME}"
@@ -584,8 +678,13 @@ fi
   echo "diff-artifact-name=${DRYDOCK_DIFF_ARTIFACT_NAME}"
   echo "diff-html-artifact-name=${diff_html_artifact_name}"
   echo "image-artifact-name=${DRYDOCK_IMAGE_ARTIFACT_NAME}"
+  echo "image-check-status=${image_check_status}"
+  echo "failed=${failed}"
 } >> "${GITHUB_OUTPUT}"
 
+# A drydock failure does not fail this step. The action's last step fails the
+# job after the comment and artifact steps run, so the pull request shows what
+# failed. Input errors above still exit 1 at once.
 if [[ "${failed}" == "true" ]]; then
-  exit 1
+  echo "drydock reported a failure. The action fails after it posts comments and uploads artifacts." >&2
 fi
