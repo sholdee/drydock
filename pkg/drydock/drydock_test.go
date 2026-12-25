@@ -496,3 +496,12 @@ func TestListApplications(t *testing.T) {
 		t.Fatalf("Applications = %#v, want demo", result.Applications)
 	}
 }
+
+func TestPublicConfigResolveGitSources(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		client := NewClient(Config{ResolveGitSources: enabled})
+		if client.buildRequest().ResolveGitSources != enabled || client.diffRequest().ResolveGitSources != enabled {
+			t.Fatalf("build and diff must honor ResolveGitSources=%t", enabled)
+		}
+	}
+}
