@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.4.6](https://github.com/sholdee/drydock/compare/v0.4.5...v0.4.6) (2026-12-25)
+
+
+### Features
+
+* **images:** add --check-images to check that images exist in their registries ([#579](https://github.com/sholdee/drydock/issues/579)) ([9159e15](https://github.com/sholdee/drydock/commit/9159e15b860d65fd8b07ec942f3087d8d6964709)), refs [#551](https://github.com/sholdee/drydock/issues/551)
+
+
+### Bug Fixes
+
+* **app:** compare cluster-scoped resources per destination cluster ([#613](https://github.com/sholdee/drydock/issues/613)) ([b7fa0d4](https://github.com/sholdee/drydock/commit/b7fa0d4b867ff26665d5b9599e76d9e2ae339f8e)), refs [#609](https://github.com/sholdee/drydock/issues/609)
+* **deps:** update Argo CD to v3.6.7 and follow its parity changes ([#614](https://github.com/sholdee/drydock/issues/614)) ([87c012a](https://github.com/sholdee/drydock/commit/87c012a8c1932262a40e8729d148084dda675b02))
+* **deps:** update module github.com/go-git/go-git/v5 to v5.19.4 ([#569](https://github.com/sholdee/drydock/issues/569)) ([3d41e65](https://github.com/sholdee/drydock/commit/3d41e653a466ebd2aa81f4b1bbd19d74c91911f8))
+* **deps:** update module github.com/go-git/go-git/v5 to v5.19.5 ([#602](https://github.com/sholdee/drydock/issues/602)) ([c93d4b5](https://github.com/sholdee/drydock/commit/c93d4b5a793cefc874123e83c613f1e6f8293e85))
+* **deps:** update module golang.org/x/crypto to v0.60.0 ([#575](https://github.com/sholdee/drydock/issues/575)) ([2593c11](https://github.com/sholdee/drydock/commit/2593c11e22053ed15833cacfddf186a088f6768d))
+* **deps:** update module golang.org/x/crypto to v0.61.0 ([#591](https://github.com/sholdee/drydock/issues/591)) ([5d606ec](https://github.com/sholdee/drydock/commit/5d606ec9d8decc91538d272cb756b8d1adaed27b))
+* **deps:** update module golang.org/x/crypto to v0.62.0 ([#601](https://github.com/sholdee/drydock/issues/601)) ([5a5b1c7](https://github.com/sholdee/drydock/commit/5a5b1c7dd86f6a640d6a7e2768fac30bbb421bd8))
+* **deps:** update module golang.org/x/sys to v0.51.0 ([#578](https://github.com/sholdee/drydock/issues/578)) ([5852b77](https://github.com/sholdee/drydock/commit/5852b77876a204e268ba9953ae835240605fabbc))
+* **deps:** update module golang.org/x/term to v0.49.0 ([#589](https://github.com/sholdee/drydock/issues/589)) ([8f9e5d4](https://github.com/sholdee/drydock/commit/8f9e5d45d1963aa38bc782551e6d25022a116319))
+* **deps:** update module golang.org/x/text to v0.45.0 ([#590](https://github.com/sholdee/drydock/issues/590)) ([051a223](https://github.com/sholdee/drydock/commit/051a223434cd7f0703363f23da3598594c380caa))
+* **deps:** update module oras.land/oras-go/v2 to v2.7.1 ([#584](https://github.com/sholdee/drydock/issues/584)) ([66f2ac3](https://github.com/sholdee/drydock/commit/66f2ac369fc653289e1cb7a6227f87310c7ec27c))
+
+
+### Miscellaneous Chores
+
+* **deps:** update actions/create-github-app-token action to v3.4.0 ([#554](https://github.com/sholdee/drydock/issues/554)) ([c4be474](https://github.com/sholdee/drydock/commit/c4be474c91ef3ee3d1700654187b181b21d4bdff))
+* **deps:** update actions/create-github-app-token action to v3.5.0 ([#617](https://github.com/sholdee/drydock/issues/617)) ([ab9a86f](https://github.com/sholdee/drydock/commit/ab9a86f4efbec4d55dffedd0dd0804fbc7f1e380))
+* **deps:** update dependency go to v1.27.5 ([#583](https://github.com/sholdee/drydock/issues/583)) ([62a5959](https://github.com/sholdee/drydock/commit/62a595901e359f19cedb0981c80f48876306a339))
+* **deps:** update dependency hugo to v0.171.0 ([#567](https://github.com/sholdee/drydock/issues/567)) ([755dbb0](https://github.com/sholdee/drydock/commit/755dbb0e00bc68b38c1f7c969e8d50f8f995147a))
+* **deps:** update dependency hugo to v0.171.1 ([#576](https://github.com/sholdee/drydock/issues/576)) ([06b810c](https://github.com/sholdee/drydock/commit/06b810cc17f00df2ad3128c62b3bf99571513137))
+* **deps:** update dependency hugo to v0.171.2 ([#581](https://github.com/sholdee/drydock/issues/581)) ([97b7bd4](https://github.com/sholdee/drydock/commit/97b7bd4293993527885b94a335961183f33fc663))
+* **deps:** update dependency hugo to v0.172.0 ([#585](https://github.com/sholdee/drydock/issues/585)) ([70018b5](https://github.com/sholdee/drydock/commit/70018b52ec10f1d137fa839b3cc3c9bbdcf4f55e))
+* **deps:** update dependency hugo to v0.172.1 ([#594](https://github.com/sholdee/drydock/issues/594)) ([4f24ebc](https://github.com/sholdee/drydock/commit/4f24ebc8cc2014bb00c3d55c9fad105d4e580dfe))
+* **deps:** update dependency hugo to v0.172.2 ([#596](https://github.com/sholdee/drydock/issues/596)) ([f8fe230](https://github.com/sholdee/drydock/commit/f8fe230686b0080432b38e14c39b3f8d8402a779))
+* **deps:** update dependency hugo to v0.172.3 ([#600](https://github.com/sholdee/drydock/issues/600)) ([f68c4d7](https://github.com/sholdee/drydock/commit/f68c4d7fbbf3aa4eba6d90b6f3260bb67454d588))
+* **deps:** update dependency hugo to v0.172.4 ([#606](https://github.com/sholdee/drydock/issues/606)) ([1beaa7a](https://github.com/sholdee/drydock/commit/1beaa7a460dc9d98fa3bda7d78f1f0f3ebbad10b))
+* **deps:** update dependency hugo to v0.173.0 ([#618](https://github.com/sholdee/drydock/issues/618)) ([afbd678](https://github.com/sholdee/drydock/commit/afbd6780b370eb907b6ab31f9f60f67938448c88))
+* **deps:** update dependency lefthook to v2.2.3 ([#559](https://github.com/sholdee/drydock/issues/559)) ([3132e82](https://github.com/sholdee/drydock/commit/3132e8281ee8e36ec8bde623830984021b0005dc))
+* **deps:** update dependency lefthook to v2.2.4 ([#564](https://github.com/sholdee/drydock/issues/564)) ([afeb5ac](https://github.com/sholdee/drydock/commit/afeb5ac20ee0700e0a6e2bf6f9315133a275716d))
+* **deps:** update dependency lefthook to v2.3.0 ([#573](https://github.com/sholdee/drydock/issues/573)) ([181decc](https://github.com/sholdee/drydock/commit/181decc03ca668b4f978ec823ab5f03f02693e1c))
+* **deps:** update dependency lefthook to v2.3.1 ([#574](https://github.com/sholdee/drydock/issues/574)) ([c7ecc9c](https://github.com/sholdee/drydock/commit/c7ecc9c5e45246e5dd2b90889aeff34b1cd7323c))
+* **deps:** update dependency lefthook to v2.3.2 ([#580](https://github.com/sholdee/drydock/issues/580)) ([52d0e69](https://github.com/sholdee/drydock/commit/52d0e69d52a91acf1c3f484f3ddeece0193b24fc))
+* **deps:** update dependency lefthook to v2.3.3 ([#599](https://github.com/sholdee/drydock/issues/599)) ([5ac8f2b](https://github.com/sholdee/drydock/commit/5ac8f2b1bad9385999c857bf16bd12959674939b))
+* **deps:** update dependency oras to v1.5.0 ([#603](https://github.com/sholdee/drydock/issues/603)) ([8031703](https://github.com/sholdee/drydock/commit/80317036b31253ee7f838714bf2cbb06f8248103))
+* **deps:** update dependency zizmor to v1.33.0 ([#556](https://github.com/sholdee/drydock/issues/556)) ([f5c8489](https://github.com/sholdee/drydock/commit/f5c848950b7b85bdff4d982575b8181444243fcb))
+* **deps:** update dependency zizmor to v1.33.1 ([#558](https://github.com/sholdee/drydock/issues/558)) ([da9a8f4](https://github.com/sholdee/drydock/commit/da9a8f47a4a38aa1315d09c6cc474d625f6f7af9))
+* **deps:** update go module directive to v1.27.5 ([#582](https://github.com/sholdee/drydock/issues/582)) ([47e469e](https://github.com/sholdee/drydock/commit/47e469e65937aa4c8c773cb66469a37d613b5399))
+* **deps:** update golang docker tag to v1.27.5 ([#593](https://github.com/sholdee/drydock/issues/593)) ([8f968c8](https://github.com/sholdee/drydock/commit/8f968c8f6ff290b86309cf88d409821b56df7c7b))
+* **deps:** update golang:1.27.4 docker digest to 5f1b98f ([#560](https://github.com/sholdee/drydock/issues/560)) ([8ab50cd](https://github.com/sholdee/drydock/commit/8ab50cd8b9197f60f4b25217242e21f3b26cae12))
+* **deps:** update golang:1.27.4 docker digest to 6c84d96 ([#568](https://github.com/sholdee/drydock/issues/568)) ([47442cb](https://github.com/sholdee/drydock/commit/47442cbd5f4cbf52a691f134595edcdabf5c999d))
+* **deps:** update module golang.org/x/net to v0.64.0 ([#586](https://github.com/sholdee/drydock/issues/586)) ([f1fa8fa](https://github.com/sholdee/drydock/commit/f1fa8fa61793b0407d3edd303dab44b184cd89cc))
+* **deps:** update module golang.org/x/net to v0.65.0 ([#592](https://github.com/sholdee/drydock/issues/592)) ([03c7aea](https://github.com/sholdee/drydock/commit/03c7aead7a9f360e1313ad3d4abfccf3afa66d7a))
+
 ## [0.4.5](https://github.com/sholdee/drydock/compare/v0.4.4...v0.4.5) (2026-11-25)
 
 
