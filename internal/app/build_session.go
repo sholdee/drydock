@@ -125,7 +125,7 @@ func (session *buildSession) Build(ctx context.Context) (BuildResult, error) {
 	result.PluginExecutions = append(result.PluginExecutions, rendered.pluginExecutions...)
 	if !session.request.Disabled {
 		registry := manifest.BuildCRDScopeRegistry(manifestObjectPtrs(result.Manifests))
-		result.Diagnostics = append(result.Diagnostics, normalizeCRDScope(result.Manifests, registry)...)
+		result.Diagnostics = append(result.Diagnostics, normalizeCRDScope(result.Manifests, registry, destinationClusterKeys(result.ApplicationManifests, result.Settings))...)
 	}
 	result.Diagnostics = session.request.filterProjectDiagnostics(dedupeDiagnostics(result.Diagnostics))
 	if renderErr != nil {
