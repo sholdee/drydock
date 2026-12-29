@@ -3,7 +3,7 @@ module github.com/sholdee/drydock
 go 1.27.5
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/argoproj/argo-cd/gitops-engine/v3 v3.6.7
 	github.com/argoproj/argo-cd/v3 v3.6.7
