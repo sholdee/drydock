@@ -51,7 +51,9 @@ func (p localProvider) resolveSourceRootIdentity(ctx context.Context, source ren
 	if ociartifact.IsOCIURL(source.RepoURL) {
 		return p.resolveOCIArtifactSource(ctx, source)
 	}
-	if source.Path != "" {
+	// A Git path such as "." can exist in every checkout. With explicit
+	// resolution only a map or a tracking self reference selects a local tree.
+	if source.Path != "" && !p.resolveGitSources {
 		if exists, err := sourcePathExists(p.repoRoot, source.Path); err != nil {
 			return "", SourceIdentity{}, err
 		} else if exists {
@@ -317,7 +319,7 @@ func (p localProvider) sourceResolvesToRepoRoot(source render.ResolvedSource) bo
 	if ociartifact.IsOCIURL(source.RepoURL) {
 		return false
 	}
-	if source.Path != "" {
+	if source.Path != "" && !p.resolveGitSources {
 		if exists, err := sourcePathExists(p.repoRoot, source.Path); err != nil {
 			return false
 		} else if exists {

@@ -22,7 +22,8 @@ For repository sources, drydock resolves deterministically:
    `chart:`, which is ignored there — and is acquired from the registry. It
    never falls through to a local source path or Git acquisition, even when
    its `path:` (default `.`) exists in the local tree.
-3. Existing local source path under the selected repository tree.
+3. Existing local source path under the selected repository tree, unless
+   `--resolve-git-sources` is set.
 4. A source naming the local checkout — a configured remote of the selected
    repository — at `""`/`HEAD`, a diffed ref name (during diffs), or the
    repository's default-branch name resolves to the local tree (during diffs,
@@ -171,6 +172,29 @@ the pointer of `HEAD`. drydock never writes your working tree. Run
 files, as in Argo CD. The `drydock cache` commands list, prune, and delete
 the objects of the Git LFS store. See
 [Compatibility](/compatibility/#git-submodules-and-git-lfs).
+
+## Resolving Git paths by revision
+
+A parent Application can point at a Helm chart in the root of another
+Git repository. Its `path: .` also exists in the checkout you are reviewing.
+Use `--resolve-git-sources` to look up that chart by `repoURL` and
+`targetRevision` on each side of the diff.
+
+```bash
+drydock diff apps --repo . --ref-orig main --ref HEAD --resolve-git-sources
+```
+
+This skips step 3 above for all Git path sources. A reference tracking the
+checkout still sees local edits. A commit pin uses the Git cache or fetches
+that commit. A checkout without a matching Git remote needs an explicit
+`--repo-map` for sources you want to keep local. A map serves its checked-out
+files for every revision of that URL.
+
+In fleet mode, discovery can now fetch and render external Git paths before
+selection, even for `get apps`. It also renders local Helm charts that may
+generate Applications through a template include. This can increase network
+and rendering work. Use `--offline` to restrict acquisition to cached and local
+sources, or `--discovery-mode static` to skip recursive discovery.
 
 ## Helm Sources
 

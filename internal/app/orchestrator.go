@@ -100,6 +100,9 @@ type ApplicationManifest struct {
 type ApplicationSelectionInput struct {
 	Application argoappv1.Application
 	Paths       []string
+	// When set, Paths already includes the Git paths local to this diff side.
+	// Re-adding a remote "." would select it for every change.
+	sourcePathsResolved bool
 	// ParentKey (applicationKey) and RenderedDir carry what rendered a
 	// discovered Application (discovery.ApplicationFile), so changed-only
 	// selection can select it with its origin. They are selection-only and

@@ -27,6 +27,10 @@ Package-level `Render`, `ListApplications`, `DiffApplications`, and
 CLI. Declared Git, chart, OCI artifact, and remote Kustomize inputs may be
 fetched unless the request is configured for offline/cache-only behavior.
 
+Set `Config.ResolveGitSources` to true for the same repository and revision
+lookup as [`--resolve-git-sources`](/concepts/source-acquisition/#resolving-git-paths-by-revision).
+Explicit `RepoMaps` still take precedence.
+
 `Config.CheckImages` mirrors `diff images --check-images` for `DiffImages`.
 The result has one `ImageCheck` for each added image in
 `ImageDiffResult.Checks`, and `Checks` is nil when no check ran. A failed

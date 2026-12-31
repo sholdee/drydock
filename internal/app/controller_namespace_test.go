@@ -232,7 +232,7 @@ func TestSelectionOverridesUseTheControllerNamespace(t *testing.T) {
 	owns := func(paths []string) bool {
 		return slices.Contains(paths, "shared/bare.yaml")
 	}
-	if got := withSelectionOnlyPathsIn(context.Background(), root, nil, selfRepoRefs{}, sourceTypeGates{}, controllerNamespaceTestNamespace, inputs).inputs; !owns(got[0].Paths) {
+	if got := withSelectionOnlyPathsIn(context.Background(), BuildRequest{Path: root}, sourceTypeGates{}, controllerNamespaceTestNamespace, inputs).inputs; !owns(got[0].Paths) {
 		t.Fatalf("paths = %v, want shared/bare.yaml from .argocd-source-root.yaml", got[0].Paths)
 	}
 	if got := withSelectionOnlyPaths(context.Background(), root, nil, selfRepoRefs{}, sourceTypeGates{}, inputs).inputs; owns(got[0].Paths) {

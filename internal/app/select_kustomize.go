@@ -62,14 +62,16 @@ type selectionSide struct {
 // It reads the override files with the default controller namespace;
 // withSelectionOnlyPathsIn takes the namespace from the settings.
 func withSelectionOnlyPaths(ctx context.Context, root string, repoMaps []sourcepkg.RepoMap, selfRepo selfRepoRefs, gates sourceTypeGates, inputs []ApplicationSelectionInput) selectionSide {
-	return withSelectionOnlyPathsIn(ctx, root, repoMaps, selfRepo, gates, defaultArgoCDControllerNamespace, inputs)
+	return withSelectionOnlyPathsIn(ctx, BuildRequest{Path: root, RepoMaps: repoMaps, selfRepo: selfRepo}, gates, defaultArgoCDControllerNamespace, inputs)
 }
 
 // withSelectionOnlyPathsIn is withSelectionOnlyPaths for the Argo CD
 // controller namespace controllerNamespace, which decides the instance name
 // in the .argocd-source-<app>.yaml file name, as in the render.
-func withSelectionOnlyPathsIn(ctx context.Context, root string, repoMaps []sourcepkg.RepoMap, selfRepo selfRepoRefs, gates sourceTypeGates, controllerNamespace string, inputs []ApplicationSelectionInput) selectionSide {
-	tree := newSelectionTree(root, repoMaps, selfRepo)
+func withSelectionOnlyPathsIn(ctx context.Context, request BuildRequest, gates sourceTypeGates, controllerNamespace string, inputs []ApplicationSelectionInput) selectionSide {
+	root := request.Path
+	tree := newSelectionTree(root, request.RepoMaps, request.selfRepo)
+	tree.resolveGitSources = request.ResolveGitSources
 	tree.controllerNamespace = controllerNamespace
 	memo := map[string][]string{}
 	kustomizeGraph := func(source argoappv1.ApplicationSource) []string {
@@ -97,6 +99,7 @@ func withSelectionOnlyPathsIn(ctx context.Context, root string, repoMaps []sourc
 	renderedDirs := map[string][]string{}
 	for i, input := range inputs {
 		out[i] = input
+		out[i].sourcePathsResolved = tree.resolveGitSources
 		out[i].Paths = append([]string(nil), input.Paths...)
 		// Not behind the locality gate below: a $ref consumer is usually a
 		// chart-repository source.
@@ -106,9 +109,9 @@ func withSelectionOnlyPathsIn(ctx context.Context, root string, repoMaps []sourc
 			if !sourceRendersFromRoot(tree, input.Application, specSource) {
 				continue
 			}
-			if input.Application.Spec.SourceHydrator != nil {
-				// applicationSourcePaths leaves the sync path out, because
-				// the render reads it from the local tree only here.
+			if tree.resolveGitSources || input.Application.Spec.SourceHydrator != nil {
+				// Add paths that depend on this side's repository resolution
+				// only after checking that the source renders from this tree.
 				out[i].Paths = append(out[i].Paths, normalizeSelectPath(specSource.Path))
 			}
 			// The render reads the source after its override files.
@@ -346,9 +349,10 @@ func applicationSources(app argoappv1.Application) argoappv1.ApplicationSources 
 // selectionTree is the tree one withSelectionOnlyPaths call owns inputs in,
 // with the facts that decide whether a source renders from it.
 type selectionTree struct {
-	root     string
-	resolver *sourcepkg.Resolver
-	selfRepo selfRepoMatcher
+	root              string
+	resolver          *sourcepkg.Resolver
+	selfRepo          selfRepoMatcher
+	resolveGitSources bool
 	// mappedToRoot memoizes sameLocalPath per mapped path: it resolves
 	// symlinks, which dominates the cost of a repo-mapped fleet.
 	mappedToRoot map[string]bool
@@ -389,7 +393,8 @@ func (t *selectionTree) repoMapped(repoURL string) (toRoot, mapped bool) {
 // for a source that is not a source hydrator sync source (see
 // hydratorSyncRendersFromRoot): a path source renders from the local tree
 // when it is not repo-mapped elsewhere, not OCI, and its path exists under
-// root — whatever its repoURL.
+// root. With ResolveGitSources only a map or a tracking self reference
+// makes a Git path local.
 // Sources fetched from another repository never contribute local ownership,
 // an oci:// source is never local whether or not it sets chart (Argo CD
 // ignores chart there and the path selects within the artifact), and a
@@ -399,10 +404,14 @@ func pathSourceRendersFromRoot(tree *selectionTree, source argoappv1.Application
 	if source.Path == "" || source.Chart != "" {
 		return false
 	}
-	if toRoot, mapped := tree.repoMapped(source.RepoURL); mapped && !toRoot {
+	if ociartifact.IsOCIURL(source.RepoURL) {
 		return false
 	}
-	if ociartifact.IsOCIURL(source.RepoURL) {
+	if toRoot, mapped := tree.repoMapped(source.RepoURL); mapped {
+		if !toRoot {
+			return false
+		}
+	} else if tree.resolveGitSources && source.RepoURL != "" && !tree.selfRepo.matches(source.RepoURL, source.TargetRevision) {
 		return false
 	}
 	exists, err := sourcePathExists(tree.root, source.Path)
@@ -478,7 +487,7 @@ func refSourceRendersFromRoot(tree *selectionTree, source render.ResolvedSource)
 	if ociartifact.IsOCIURL(source.RepoURL) {
 		return false
 	}
-	if source.Path != "" {
+	if source.Path != "" && !tree.resolveGitSources {
 		exists, err := sourcePathExists(tree.root, source.Path)
 		if err != nil {
 			return false

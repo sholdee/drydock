@@ -71,7 +71,10 @@ func SelectChangedApplicationInputs(inputs []ApplicationSelectionInput, changedP
 }
 
 func applicationSelectionPaths(input ApplicationSelectionInput) []string {
-	sourcePaths := applicationSourcePaths(input.Application)
+	var sourcePaths []string
+	if !input.sourcePathsResolved {
+		sourcePaths = applicationSourcePaths(input.Application)
+	}
 	paths := make([]string, 0, len(input.Paths)+len(sourcePaths))
 	for _, inputPath := range input.Paths {
 		paths = append(paths, normalizeSelectPath(inputPath))

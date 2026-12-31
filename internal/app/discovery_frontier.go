@@ -327,19 +327,33 @@ func applicationMayRenderDiscoveryObjects(root string, request BuildRequest, dis
 		} else if sourcePlan.Source.Chart != "" && sourcePlan.Source.Path == "" {
 			continue
 		}
-		sourceRoot, ok := localDiscoverySourceRoot(root, request, sourcePlan.Source)
-		if !ok {
-			continue
-		}
-		matches, err := pathMayContainDiscoveryObjectsCached(request.discoveryPathMemo, sourceRoot)
-		if err != nil || matches {
-			if localSourceAlreadyDiscovered(root, sourceRoot, discovered) && !sourceRootHasLocalChart(sourceRoot) {
-				continue
-			}
+		if pathMayRenderDiscoveryObjects(root, request, discovered, sourcePlan.Source) {
 			return true
 		}
 	}
 	return false
+}
+
+func pathMayRenderDiscoveryObjects(root string, request BuildRequest, discovered discovery.Result, src argoappv1.ApplicationSource) bool {
+	if request.ResolveGitSources && src.Path != "" && src.RepoURL != "" {
+		// Only the renderer can inspect a Git tree acquired at its own revision.
+		if _, mapped := mappedRepositoryPath(request, src.RepoURL); !mapped && !newSelfRepoMatcher(request.selfRepo).matches(src.RepoURL, src.TargetRevision) {
+			return true
+		}
+	}
+	sourceRoot, ok := localDiscoverySourceRoot(root, request, src)
+	if !ok {
+		return false
+	}
+	// A Helm include can generate Applications without a literal kind in YAML.
+	if request.ResolveGitSources && sourceRootHasLocalChart(sourceRoot) {
+		return true
+	}
+	matches, err := pathMayContainDiscoveryObjectsCached(request.discoveryPathMemo, sourceRoot)
+	if err == nil && !matches {
+		return false
+	}
+	return !localSourceAlreadyDiscovered(root, sourceRoot, discovered) || sourceRootHasLocalChart(sourceRoot)
 }
 
 func renderedObjectDiscoveryPath(parent argoappv1.Application, renderedManifest render.Manifest) string {

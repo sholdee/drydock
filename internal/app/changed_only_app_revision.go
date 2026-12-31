@@ -148,6 +148,7 @@ func pluginRunsWithBuildEnv(request BuildRequest, injectedPlugins bool, applicat
 	provider := localProvider{
 		repoRoot:                request.Path,
 		sourceResolver:          sourcepkg.NewResolver(sourcepkg.Options{RepoMaps: request.RepoMaps, Offline: request.Offline}),
+		resolveGitSources:       request.ResolveGitSources,
 		pluginPolicy:            request.pluginPolicy,
 		pluginPolicyExecTrusted: request.pluginPolicyExecTrusted,
 	}

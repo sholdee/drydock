@@ -188,3 +188,21 @@ func assertStrings(t *testing.T, got []string, want []string) {
 		}
 	}
 }
+
+func TestResolveGitSourcesChangedOnlySkipsExternalRoot(t *testing.T) {
+	root := t.TempDir()
+	request := BuildRequest{
+		Path:              root,
+		ResolveGitSources: true,
+		selfRepo:          selfRepoRefs{urlKeys: []string{"example.org/local"}},
+	}
+	inputs := []ApplicationSelectionInput{
+		{Application: testApplication("external", &argoappv1.ApplicationSource{RepoURL: "https://example.org/other", Path: "."}, nil), Paths: []string{"external.yaml"}},
+		{Application: testApplication("local", &argoappv1.ApplicationSource{RepoURL: "https://example.org/local", Path: "."}, nil)},
+	}
+	side := withSelectionOnlyPathsIn(t.Context(), request, sourceTypeGates{}, "argocd", inputs)
+	apps, _ := SelectChangedApplicationInputs(side.inputs, []string{"values.yaml"})
+	assertApplicationNames(t, apps, []string{"local"})
+	apps, _ = SelectChangedApplicationInputs(side.inputs, []string{"external.yaml"})
+	assertApplicationNames(t, apps, []string{"external", "local"})
+}

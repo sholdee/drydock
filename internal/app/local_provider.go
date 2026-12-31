@@ -27,6 +27,7 @@ type localProvider struct {
 	// uses so override files, ARGOCD_APP_NAME, and tracking metadata agree.
 	controllerNamespace    string
 	sourceResolver         *sourcepkg.Resolver
+	resolveGitSources      bool
 	chartAcquirer          chart.Acquirer
 	gitAcquirer            sourcepkg.GitAcquirer
 	remoteResourceAcquirer remote.Acquirer

@@ -224,6 +224,9 @@ Repository resolution and cache behavior are documented in
 `site/content/concepts/source-acquisition.md`. Important invariants:
 
 - `--repo-map URL=PATH` wins over local source fallback and network fetching.
+- `--resolve-git-sources` skips the existing-path fallback. Fleet discovery
+  then considers external Git paths and local Helm charts whose templates
+  can generate Applications without a literal kind in the checkout.
 - PR diff roots are authoritative for mapped repositories. During diffs, a
   `--repo-map` entry pointing at the checkout under diff is rewritten to each
   side's tree so one mapped worktree never serves both sides.

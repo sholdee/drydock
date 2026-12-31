@@ -350,9 +350,11 @@ local Helm charts, Kustomize `helmCharts`, remote Kustomize HTTP(S) files and
 Git refs, Argo CD chart-only remote Helm sources (HTTP(S) and schemeless
 Helm-OCI repositories with `chart:`), and first-class OCI artifact sources
 (every `repoURL: oci://...`).
-Path-based Git sources use the local `--path` tree when the source path
-exists there. Use `--repo-map URL=PATH` to force a source repository URL to a
-local checkout.
+By default, Git sources use the local `--path` tree when the source path
+exists there. Use [`--resolve-git-sources`](/concepts/source-acquisition/#resolving-git-paths-by-revision)
+to resolve Git paths by repository and revision, including during fleet
+discovery. Use `--repo-map URL=PATH` to force a repository URL to a local
+checkout even with this flag.
 
 OCI artifact sources resolve digest, exact-tag, or semver-constraint
 revisions against the registry, cache the pulled image under the OCI cache
